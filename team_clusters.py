@@ -296,6 +296,11 @@ def card_team_by_seq(db_path) -> dict:
     匹配与编组归档时写 match_meta.opponentTeamId，工作区建卡写 teams 主数据；
     这两处是权威。以前所有分析功能只按营地阵容签名聚类，确认过的对应关系
     完全没被读到，于是同一支队换人后又被显示成「待命名战队 #N」。
+
+    对局在库里有两种 key：``channel-<渠道id>``（营地流水）与 ``camp:<营地
+    gameSeq>``（逐局面板）。匹配页落哪一种取决于教练点的是哪一行，所以两种
+    都要认 —— 只认 channel- 时，落到 camp: 的匹配会被当成没匹配过，战队分析
+    页继续显示「未命名」。
     """
     result = {}
     path = Path(db_path)
@@ -322,12 +327,9 @@ def card_team_by_seq(db_path) -> dict:
                         seq_keys[seq] = 'channel-' + str(key)
             except sqlite3.Error:
                 pass
-            keys = set(seq_keys.values())
             meta_ids, record_ids = {}, {}
             try:
                 for key, body in connection.execute('SELECT match_key, body FROM match_meta'):
-                    if key not in keys:
-                        continue
                     try:
                         doc = json.loads(body)
                     except (TypeError, ValueError):
@@ -340,12 +342,23 @@ def card_team_by_seq(db_path) -> dict:
             try:
                 for key, tid in connection.execute(
                         'SELECT match_key, enemy_team_id FROM match_records'):
-                    if key in keys and tid:
+                    if tid:
                         record_ids[key] = str(tid)
             except sqlite3.Error:
                 pass
-        for seq, key in seq_keys.items():
-            tid = meta_ids.get(key) or record_ids.get(key) or ''
+        camp_seqs = {key[5:] for key in (*meta_ids, *record_ids)
+                     if key.startswith('camp:') and key[5:]}
+        for seq in set(seq_keys) | camp_seqs:
+            channel_key = seq_keys.get(seq, '')
+            camp_key = 'camp:' + seq
+            tid = ''
+            # channel-* 是营地流水的显式归属，优先；camp:<seq> 是逐局面板的写法。
+            for candidate in (channel_key, camp_key):
+                if not candidate:
+                    continue
+                tid = meta_ids.get(candidate) or record_ids.get(candidate) or ''
+                if tid:
+                    break
             team = workspace.get(tid) or {}
             name = clean_name(team.get('name'))
             if tid and tid != own_id and name and not is_placeholder(name):

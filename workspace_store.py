@@ -685,6 +685,14 @@ class Workspace:
                         pass
             except sqlite3.Error as error:
                 self.schema_warnings.append(f'归档战队残留清理: {error}')
+            # 对手归属自愈：历史版本只写了对手 ID 没写队名，或同一局只写了
+            # channel-*/camp:* 中的一种 key，导致各页面读到的对手不一致。
+            try:
+                healed = self._heal_opponent_links(connection)
+                if healed:
+                    self.schema_warnings.append(f'对手归属自愈: 补齐 {healed} 处')
+            except sqlite3.Error as error:
+                self.schema_warnings.append(f'对手归属自愈: {error}')
             # 赛事域（M1）：系列赛赛事归属冗余列，旧库补列。
             try:
                 series_cols = {row[1] for row in connection.execute('PRAGMA table_info(training_series)')}
@@ -820,6 +828,80 @@ class Workspace:
             return str(row['value']) if row and row['value'] else ''
         finally:
             connection.close()
+
+    def _heal_opponent_links(self, connection) -> int:
+        """对手归属自愈：补齐「只写了 ID 没写队名」和「只写了一种 key」的历史行。
+
+        旧版匹配页只往 match_records / match_meta 落对手 ID，不落队名文本；同一局
+        又有 ``channel-<id>``（营地流水）与 ``camp:<seq>``（逐局面板）两种 key，
+        常常只写一边。结果战队分析、对手分析、周报各读各的：有的页面能显示队名，
+        有的永远「未命名对手」。这里只补空值、绝不覆盖已有值，可反复执行。
+        """
+        names = {str(row['id']): str(row['name'] or '').strip()
+                 for row in connection.execute('SELECT id, name FROM teams')}
+        if not names:
+            return 0
+        siblings = {}
+        try:
+            for channel_id, body in connection.execute('SELECT id, body FROM channels'):
+                try:
+                    doc = json.loads(body)
+                except (TypeError, ValueError):
+                    continue
+                seq = str((doc.get('match') or {}).get('gameSeq') or '').strip()
+                if not seq:
+                    continue
+                channel_key = 'channel-' + str(channel_id)
+                camp_key = 'camp:' + seq
+                siblings[channel_key] = camp_key
+                siblings[camp_key] = channel_key
+        except sqlite3.Error:
+            siblings = {}
+        try:
+            linked = {str(row['match_key']): str(row['enemy_team_id'] or '')
+                      for row in connection.execute('SELECT match_key, enemy_team_id FROM match_records')}
+        except sqlite3.Error:
+            linked = {}
+
+        healed = 0
+        for key, sibling in siblings.items():
+            team_id = linked.get(key) or ''
+            if not team_id or linked.get(sibling) or sibling not in linked:
+                continue
+            connection.execute(
+                'UPDATE match_records SET enemy_team_id=?, revision=revision+1, '
+                "enemy_cluster_id=COALESCE(NULLIF(enemy_cluster_id, ''), ?) WHERE match_key=?",
+                (team_id, team_id, sibling))
+            linked[sibling] = team_id
+            healed += 1
+
+        try:
+            meta_rows = connection.execute('SELECT match_key, body FROM match_meta').fetchall()
+        except sqlite3.Error:
+            return healed
+        for row in meta_rows:
+            try:
+                meta = json.loads(row['body'] or '{}')
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(meta, dict):
+                continue
+            team_id = str(meta.get('opponentTeamId') or '').strip() \
+                or linked.get(str(row['match_key']), '')
+            name = names.get(team_id) or ''
+            if not name or is_placeholder_team(name):
+                continue
+            current = str(meta.get('opponent') or '').strip()
+            if current and not is_placeholder_team(current):
+                continue
+            meta['opponentTeamId'] = meta.get('opponentTeamId') or team_id
+            meta['opponent'] = name
+            connection.execute(
+                'INSERT INTO match_meta(match_key,body,updated_at) VALUES(?,?,?) '
+                'ON CONFLICT(match_key) DO UPDATE SET body=excluded.body,updated_at=excluded.updated_at',
+                (str(row['match_key']), json.dumps(meta, ensure_ascii=False), time.time()))
+            healed += 1
+        return healed
 
     def search_teams(self, q='', limit=20):
         connection = self.connect()

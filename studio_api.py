@@ -412,10 +412,14 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
         except OSError:
             return 0
 
+    # 命名/归属读口径版本：占位名判定或对手归属口径一变就递增，让落盘快照失效。
+    # 只靠文件 mtime 时，升级后仍会反序列化到带旧「待命名战队 #N」的 pickle。
+    # （match_facts 用的是同一套做法：_NAME_POLICY_VERSION）
+    NAMING_POLICY_VERSION = 'opponent-names-v3-both-keys'
     # v9：bundle 去重 + players/player_accounts 并入分析身份，旧 pickle 缓存作废。
     def snapshot_key():
-        return ('identity-raw-v9', source_stamp(db_path), source_stamp(matches_dir),
-                source_stamp(imports_dir), source_stamp(results_db))
+        return (NAMING_POLICY_VERSION, 'identity-raw-v9', source_stamp(db_path),
+                source_stamp(matches_dir), source_stamp(imports_dir), source_stamp(results_db))
 
     def invalidate_workspace_cache():
         """战队改名/删除/匹配保存后：所有读缓存一起失效。
@@ -3478,7 +3482,10 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
         if not isinstance(rows, list) or len(rows) > 1000:
             raise HTTPException(400, '战队匹配数据格式无效')
         ws = _event_ws()
-        known = {str(team.get('id') or '') for team in ws.list_teams(include_archived=True)}
+        team_rows = ws.list_teams(include_archived=True)
+        known = {str(team.get('id') or '') for team in team_rows}
+        team_names = {str(team.get('id') or ''): str(team.get('name') or '').strip()
+                      for team in team_rows}
         clean = []
         for raw in rows:
             if not isinstance(raw, dict):
@@ -3500,7 +3507,27 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
             raise HTTPException(400, '没有要保存的战队匹配')
         with sqlite3.connect(db_path, timeout=30) as connection:
             connection.execute('BEGIN IMMEDIATE')
-            for key, own, enemy, camp, opponent in clean:
+            # 同一局在库里有两种 key：channel-<id>（营地流水）与 camp:<seq>
+            # （逐局面板）。匹配页点哪一行就只写哪一行，另一行必须一起写，
+            # 否则战队分析、训练课读到的是那条没更新的记录，看起来像没匹配过。
+            siblings = {}
+            try:
+                for channel_id, body in connection.execute('SELECT id, body FROM channels'):
+                    try:
+                        doc = json.loads(body)
+                    except (TypeError, ValueError):
+                        continue
+                    seq = str((doc.get('match') or {}).get('gameSeq') or '').strip()
+                    if not seq:
+                        continue
+                    channel_key = 'channel-' + str(channel_id)
+                    camp_key = 'camp:' + seq
+                    siblings[channel_key] = camp_key
+                    siblings[camp_key] = channel_key
+            except sqlite3.Error:
+                siblings = {}
+
+            def apply(key, own, enemy, camp, opponent):
                 connection.execute(
                     'UPDATE match_records SET '
                     'own_team_id=COALESCE(?, own_team_id), '
@@ -3518,7 +3545,13 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
                     meta = {}
                 if enemy:
                     meta['opponentTeamId'] = enemy
-                if opponent:
+                    # 只落 ID 不落文本时，所有按文本分组的页面（对手分析、
+                    # 系列赛洞察、周报）会把这些局算成「未命名对手」，看起来
+                    # 像从没匹配过。队名以战队主数据为准，其次才是前端文本。
+                    text = team_names.get(enemy) or opponent
+                    if text:
+                        meta['opponent'] = text
+                elif opponent:
                     meta['opponent'] = opponent
                 if own:
                     meta['ownTeamId'] = own
@@ -3528,6 +3561,12 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
                     'INSERT INTO match_meta(match_key,body,updated_at) VALUES(?,?,?) '
                     'ON CONFLICT(match_key) DO UPDATE SET body=excluded.body,updated_at=excluded.updated_at',
                     (key, json.dumps(meta, ensure_ascii=False), time.time()))
+
+            for key, own, enemy, camp, opponent in clean:
+                apply(key, own, enemy, camp, opponent)
+                sibling = siblings.get(key)
+                if sibling:
+                    apply(sibling, own, enemy, camp, opponent)
             connection.commit()
         invalidate_workspace_cache()
         try:

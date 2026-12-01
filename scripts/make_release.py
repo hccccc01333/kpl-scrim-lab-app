@@ -95,6 +95,9 @@ SCRIPTS_SHIP = [
     'scripts/backfill_kpl_draft_events.py',
     # 新英雄同步（官方名录 → catalog / 头像 / hero_tags / 名录缓存）。
     'scripts/sync_new_heroes.py',
+    # 现场排查用：对手归属链路诊断与工作区一致性巡查（都只读，不改数据）。
+    'scripts/diagnose_team_resolution.py',
+    'scripts/audit_workspace_data.py',
 ]
 ROOT_FILES = [
     'CHANGELOG.md',
