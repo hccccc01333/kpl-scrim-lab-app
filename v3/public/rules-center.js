@@ -767,6 +767,28 @@ export function createRulesCenter(h = {}) {
           comboMode ? '[data-f="b"]' : '[data-rc-picker="b"]');
         return null;
       }
+      // 与已有的其它记录比对：同一组「攻方 → 受方」重复维护时给一次确认。
+      // 以前新增只是 push，同一条克制关系能被记两遍，分析时取哪条说不清。
+      const listKey = (COUNTER_SUBS.find((s) => s.key === state.counterSub) || COUNTER_SUBS[0]).list;
+      const canon = (from, to) => [...from].map(text).sort().join('+')
+        + '→' + [...to].map(text).sort().join('+');
+      const mine = canon(as, bs);
+      const editingId = ed.mode === 'edit' && ed.entry ? String(ed.entry.id) : '';
+      const duplicated = (docOf('counters')[listKey] || []).find((item) => {
+        if (editingId && String(item.id) === editingId) return false;
+        return canon(counterHeroes(item, 'a'), counterHeroes(item, 'b')) === mine;
+      });
+      if (duplicated) {
+        const existing = `${counterHeroes(duplicated, 'a').join('+')} → ${counterHeroes(duplicated, 'b').join('+')}`;
+        const proceed = window.confirm(
+          `已存在相同的克制关系「${existing}」（强度：${text(duplicated.strength) || '中'}）。\n\n`
+          + '点「确定」仍然再添加一条；点「取消」返回修改，或直接编辑已有那条。');
+        if (!proceed) {
+          fieldError(form, '这条克制关系已经存在，已取消新增。',
+            comboMode ? '[data-f="a"]' : '[data-rc-picker="a"]');
+          return null;
+        }
+      }
       // 编辑时 source 即原行，展开保留 id / revision / history；a / b 由数组拼回供后端兼容。
       const row = { ...source, aHeroes: as, bHeroes: bs, a: as.join('+'), b: bs.join('+'),
         strength: get('[data-f="strength"]') || '中',
