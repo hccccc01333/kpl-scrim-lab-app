@@ -2798,6 +2798,16 @@ async def camp_delete_match(request: Request):
                         (key,)).fetchone()
         if row is None and not bundles and not seq:
             raise HTTPException(404, '这条对局不在库里')
+        # 先记下这几局挂在哪些编组上：删完要把因此变空的编组一起解散，
+        # 否则页面上会留下一个 0 局的编组空壳，还要教练手动去删。
+        affected_series = []
+        try:
+            placeholders = ','.join('?' for _ in keys)
+            affected_series = [item[0] for item in c.execute(
+                f'SELECT DISTINCT series_id FROM training_series_games '
+                f'WHERE match_key IN ({placeholders})', keys).fetchall()]
+        except sqlite3.Error:
+            affected_series = []
         # 对局本身 + 所有按 key 挂着的派生数据一起删，不留孤儿行。
         for match_key in keys:
             for table in _CAPTURED_MATCH_CHILD_TABLES:
@@ -2848,6 +2858,37 @@ async def camp_delete_match(request: Request):
             'source, actor, reason, created_at, revision) VALUES (?,?,?,?,?,?,?,?,?,?,1)',
             (uuid.uuid4().hex[:16], 'match', key, 'deleted', str((row['date'] if row else '') or ''), '',
              'manual', 'coach', '采集页删除已采集对局', time.time()))
+    # 编组空壳自愈：删除对局会把它在 training_series_games 里的成员一并删掉，
+    # 但 training_series 那一行还留着，页面上就是一个 0 局的编组框。
+    # 只解散「本次删除把它删空了」的编组；本来就空的（刚建、还没排局）不动。
+    dissolved_series = []
+    if affected_series:
+        empty_series = []
+        try:
+            with sqlite3.connect(DB_PATH, timeout=30) as check:
+                for series_id in affected_series:
+                    left = check.execute(
+                        'SELECT COUNT(*) FROM training_series_games WHERE series_id=?',
+                        (series_id,)).fetchone()[0]
+                    refs = check.execute(
+                        'SELECT COUNT(*) FROM match_records WHERE series_id=?',
+                        (series_id,)).fetchone()[0]
+                    if not left and not refs:
+                        empty_series.append(series_id)
+        except sqlite3.Error:
+            empty_series = []
+        if empty_series:
+            try:
+                import workspace_store
+                workspace = workspace_store.Workspace(DB_PATH)
+                for series_id in empty_series:
+                    try:
+                        workspace.delete_series(series_id, actor='coach')
+                        dissolved_series.append(series_id)
+                    except ValueError:
+                        continue
+            except Exception:  # noqa: BLE001 - 解散失败不影响对局已删除的结果
+                dissolved_series = []
     if V3_MODULE is not None:
         V3_MODULE.invalidate_snapshot()
     # 分析 API 用自己的仓库实例；显式作废，避免删完 1 秒内切页仍读到旧快照。
@@ -2856,7 +2897,8 @@ async def camp_delete_match(request: Request):
         analysis_api.invalidate_all()
     except Exception:  # noqa: BLE001 - 旧版本没有这个函数时保持原行为
         pass
-    return {'ok': True, 'key': key, 'channelsReset': reset, 'keys': keys}
+    return {'ok': True, 'key': key, 'channelsReset': reset, 'keys': keys,
+            'dissolvedSeries': dissolved_series}
 
 @app.post('/api/camp/sync')
 def camp_sync_start(value: dict):

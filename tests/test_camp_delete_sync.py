@@ -103,5 +103,35 @@ class CampDeleteSyncTests(unittest.TestCase):
         self.assertFalse(panel.exists())
 
 
+    def test_deleting_last_game_dissolves_empty_series(self):
+        """编组空壳：删掉编组里最后一局时，0 局的编组框要自动解散。
+
+        以前删对局只清 training_series_games 的成员行，training_series 留下一个
+        空壳，教练还得手动去删编组。
+        """
+        key_a, seq_a = 'channel-series-test-a', '1700000101'
+        key_b, seq_b = 'channel-series-test-b', '1700000102'
+        self._bundle(key_a, seq_a)
+        self._panel(seq_a)
+        self._bundle(key_b, seq_b)
+        self._panel(seq_b)
+        self._record(key_a)
+        self._record(key_b)
+        workspace = workspace_store.Workspace(server.DB_PATH)
+        series = workspace.create_series(best_of=3, games=[key_a, key_b])
+        series_id = series['id']
+
+        # 删掉第一局：还剩 1 局，编组必须保留
+        first = self.client.post('/api/camp/delete-match', json={'matchKey': key_a})
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertIsNotNone(workspace.get_series(series_id), '还有成员时不能解散编组')
+
+        # 删掉最后一局：编组自动解散
+        second = self.client.post('/api/camp/delete-match', json={'matchKey': key_b})
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertIn(series_id, second.json().get('dissolvedSeries') or [])
+        self.assertIsNone(workspace.get_series(series_id), '0 局的编组框必须自动解散')
+
+
 if __name__ == '__main__':
     unittest.main()

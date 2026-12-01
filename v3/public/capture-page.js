@@ -410,7 +410,9 @@ export function createCapture(h) {
     try {
       const result = await api('camp/delete-match', { method: 'POST', body: { matchKey: key } });
       await reloadValue();
-      setNotice(`已删除对局${result.channelsReset ? '，营地通道已重置，可回「营地同步」重新勾选' : ''}。`);
+      const dissolved = (result.dissolvedSeries || []).length;
+      setNotice(`已删除对局${result.channelsReset ? '，营地通道已重置，可回「营地同步」重新勾选' : ''}`
+        + `${dissolved ? `；同时解散了 ${dissolved} 个已被删空的编组` : ''}。`);
     } catch (error) {
       setNotice(`删除失败：${error.message}`, true);
     } finally {
