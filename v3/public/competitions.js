@@ -311,13 +311,6 @@ export function createCompetitionsPage(h = {}) {
     carouselRaf = requestAnimationFrame(() => { carouselRaf = 0; setCarouselStatus(nearestCardIndex()); });
   }
 
-  function paintSummary() {
-    const node = root?.querySelector('[data-comp-summary]');
-    if (!node) return;
-    const values = [competitions.length, archive.training.length, archive.unfiled.length];
-    node.querySelectorAll('b').forEach((item, index) => { item.textContent = fmt(values[index]); });
-  }
-
   function paint() {
     if (!root) return;
     const cur = currentId();
@@ -359,7 +352,6 @@ export function createCompetitionsPage(h = {}) {
       : banner + block;
     paintMarkers();
     paintNotice();
-    paintSummary();
     paintArchive();
     paintSchedules();
   }
@@ -666,7 +658,6 @@ export function createCompetitionsPage(h = {}) {
           </tr>`).join('')}</tbody></table>
         </div>
       </div>` : ''}`;
-    paintSummary();
   }
 
   /* ── 训练赛排期（原 #plan 页，2026-11-22 并入）：登记训练课、关联赛事 ── */
@@ -1138,11 +1129,6 @@ export function createCompetitionsPage(h = {}) {
             <button type="button" class="primary comp-gold" data-comp-new>${plus({ size: 18 })}新建赛事</button>
             <button type="button" class="control" data-comp-reload>${glyph('refresh', { size: 18 })}刷新</button>
           </div>
-        </div>
-        <div class="comp-summary" data-comp-summary aria-label="赛事与训练概览">
-          <div class="comp-stat-card"><b>0</b><span>赛事</span><small>当前工作区</small></div>
-          <div class="comp-stat-card"><b>0</b><span>训练归档</span><small>已归属训练赛</small></div>
-          <div class="comp-stat-card"><b>0</b><span>未归档</span><small>等待补挂</small></div>
         </div>
         <p class="comp-notice" data-comp-notice role="status" aria-live="polite" hidden></p>
       </header>

@@ -146,14 +146,17 @@
 .mb-rule-wrap { overflow: auto; max-inline-size: 100%; max-block-size: min(420px, 70vh); container-type: inline-size; border: 1px solid var(--mb-line); border-radius: 11px; background: var(--paper); scrollbar-gutter: stable; overscroll-behavior: contain; }
 .mb-rule-table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: .9375rem; }
 .mb-rule-table thead { position: sticky; inset-block-start: 0; z-index: 2; background: var(--paper); }
-.mb-rule-table thead th { padding: .625rem .75rem; color: var(--muted); font-size: .8125rem; text-align: start; white-space: nowrap; }
-.mb-rule-table tbody th, .mb-rule-table tbody td { padding: .625rem .75rem; border-block-start: 1px solid var(--mb-line); text-align: start; }
+.mb-rule-table thead th { padding: .625rem .75rem; border-block-end: 1px solid var(--mb-line); color: var(--muted); font-size: .8125rem; text-align: start; white-space: nowrap; }
+.mb-rule-table tbody th, .mb-rule-table tbody td { padding: .625rem .75rem; border-block-start: 1px solid var(--mb-line); text-align: start; vertical-align: middle; }
+#content .mb-rule-table :is(thead th, tbody th, tbody td) { border-color: var(--mb-line) !important; }
 .mb-rule-table tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--paper); white-space: nowrap; }
-.mb-rule-map { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .625rem; min-inline-size: 16rem; }
-.mb-rule-map b { font-size: 1rem; font-weight: 700; }
-.mb-rule-arrow { color: var(--accent); font-size: 1.125rem; font-weight: 800; line-height: 1; }
-.mb-rule-person { color: var(--text); font-size: 1rem; font-weight: 700; }
-.mb-rule-map small { flex-basis: 100%; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.mb-rule-map-cell { min-inline-size: 18rem; }
+.mb-rule-map { display: grid; grid-template-columns: minmax(0, 10rem) 1.5rem minmax(0, 1fr); align-items: baseline; gap: .375rem .625rem; min-inline-size: 0; }
+.mb-rule-map b { min-inline-size: 0; overflow-wrap: anywhere; font-size: 1rem; font-weight: 700; }
+.mb-rule-arrow { display: grid; place-items: center; justify-self: center; inline-size: 18px; block-size: 24px; color: var(--accent); }
+.mb-rule-arrow svg { inline-size: 18px; block-size: 18px; }
+.mb-rule-person { min-inline-size: 0; overflow-wrap: anywhere; color: var(--text); font-size: 1rem; font-weight: 700; }
+.mb-rule-map small { grid-column: 1 / -1; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .mb-rule-ops { display: flex; flex-wrap: wrap; gap: .375rem; }
 .mb-rule-ops button { min-height: 36px; padding-inline: .625rem; font-size: .875rem; }
 .mb-alert { display: inline-block; margin-block-start: .25rem; padding: .125rem .375rem; border-radius: 5px; background: #fff3cd; color: #8a5a00; font-size: .8125rem; }
@@ -181,6 +184,8 @@
   .mb-rule-table, .mb-rule-table tbody, .mb-rule-table tr, .mb-rule-table tbody th, .mb-rule-table tbody td { display: block; inline-size: 100%; }
   .mb-rule-table tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px; border-block-start: 1px solid var(--mb-line); }
   .mb-rule-table tbody th, .mb-rule-table tbody td { border: 0; padding: 0; }
+  .mb-rule-map-cell { min-inline-size: 0; }
+  .mb-rule-map { grid-template-columns: minmax(0, 1fr) 1.5rem minmax(0, 1fr); }
   .mb-rule-table tbody th::before { content: "阵营"; display: block; color: var(--muted); font-size: 10px; }
 }
 @media (max-width: 65em) {

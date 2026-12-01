@@ -4,25 +4,28 @@
  */
 
 .rc-page {
-  --rc-bg: var(--bg, #F8F7F3);
-  --rc-paper: var(--paper, #FFFEFC);
-  --rc-surface: var(--surface, #F3F0E9);
-  --rc-text: var(--text, #2F2B1E);
-  --rc-muted: var(--muted, #6E6658);
-  --rc-line: var(--line, rgba(150, 116, 49, .28));
-  --rc-line-strong: var(--line-strong, rgba(150, 116, 49, .5));
-  --rc-accent: var(--accent, #D7B071);
-  --rc-accent-ink: var(--accent-ink, #8A6530);
-  --rc-accent-hover: var(--accent-hover, #B98F42);
-  --rc-soft: var(--soft, #F5EBD3);
-  --rc-success: var(--success, #2AA68A);
-  --rc-danger: var(--danger, #B5564A);
-  --rc-danger-soft: var(--danger-soft, #F6E8E5);
-  --rc-focus: var(--focus, #A97C3E);
-  --rc-shadow: var(--shadow, 0 4px 14px rgba(77, 60, 47, .08));
-  --rc-r-sm: var(--r-sm, 8px);
-  --rc-r-md: var(--r-md, 12px);
-  --rc-r-lg: var(--r-lg, 18px);
+  /* 这里曾写成 var(--accent, 金)，但全局 --accent 被后来加载的视觉层改成 #333，
+     兜底值永远不生效，规则中心就掉成灰白按钮。直接取 kpl-gold.css 的金色调，
+     作用域只在本页，不影响其它页面。 */
+  --rc-bg: var(--bg);
+  --rc-paper: var(--paper);
+  --rc-surface: var(--surface);
+  --rc-text: var(--text);
+  --rc-muted: var(--muted);
+  --rc-line: var(--line);
+  --rc-line-strong: var(--line-strong);
+  --rc-accent: var(--accent);
+  --rc-accent-ink: var(--accent-ink);
+  --rc-accent-hover: var(--accent-hover);
+  --rc-soft: var(--soft);
+  --rc-success: var(--success);
+  --rc-danger: var(--danger);
+  --rc-danger-soft: var(--danger-soft);
+  --rc-focus: var(--focus);
+  --rc-shadow: var(--shadow-card);
+  --rc-r-sm: var(--r-sm);
+  --rc-r-md: var(--r-md);
+  --rc-r-lg: var(--r-lg);
   color: var(--rc-text);
 }
 
@@ -151,7 +154,62 @@
 .rc-panel > .section { padding: 0; border: 0; box-shadow: none; }
 .rc-panel .section-heading { flex-wrap: wrap; gap: 10px; }
 .rc-panel .section-heading h2 { color: var(--rc-text); }
-.rc-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* 工具栏：状态文案独立成块，读取 / 保存两组按钮同排右对齐。
+   以前状态夹在按钮之间、按钮尺寸又各不相同，看起来像随手堆的。 */
+.rc-panel-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px;
+  padding: 6px 8px !important;
+  border: 1px solid var(--rc-line) !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--rc-soft) 42%, var(--rc-paper)) !important;
+}
+.rc-panel-status, .rc-read-actions, .rc-save-actions { display: inline-flex; align-items: center; gap: 8px; }
+.rc-panel-status {
+  padding: 5px 11px;
+  border: 1px solid var(--rc-line) !important;
+  border-radius: 999px !important;
+  background: var(--rc-soft) !important;
+  color: var(--rc-accent-ink);
+  font-size: .8rem;
+  white-space: nowrap;
+}
+.rc-panel-status .rc-count { color: inherit; }
+.rc-panel-status .rc-save-state.is-dirty { color: var(--rc-accent-ink); font-weight: 700; }
+/* 规则中心的操作按钮：统一尺寸，并用本页金色调区分「次要 / 主要 / 禁用」。
+   之前全站按钮把这里染成黑白灰，和白金页框完全不搭。表格里的 .rc-icon 不在此列。 */
+#app .rc-page :is(.rc-panel-actions, .rc-filter, .rc-dialog-foot) button:not(.rc-icon) {
+  min-block-size: 38px !important;
+  block-size: 38px !important;
+  padding: 0 15px !important;
+  border-radius: 9px !important;
+  font-size: .85rem !important;
+  font-weight: 650 !important;
+  gap: 7px !important;
+}
+#app .rc-page :is(.rc-panel-actions, .rc-filter, .rc-dialog-foot) button.control:not(.rc-icon) {
+  background: var(--rc-paper) !important;
+  border: 1px solid var(--rc-line-strong) !important;
+  color: var(--rc-accent-ink) !important;
+}
+#app .rc-page :is(.rc-panel-actions, .rc-filter, .rc-dialog-foot) button.control:not(.rc-icon):hover {
+  background: var(--rc-soft) !important;
+  border-color: var(--rc-accent) !important;
+}
+#app .rc-page :is(.rc-panel-actions, .rc-filter, .rc-dialog-foot) button.primary:not(.rc-icon) {
+  background: var(--rc-accent-ink) !important;
+  border: 1px solid var(--rc-accent-ink) !important;
+  color: #fff !important;
+}
+#app .rc-page :is(.rc-panel-actions, .rc-filter, .rc-dialog-foot) button.primary:not(.rc-icon):hover:not(:disabled) {
+  background: var(--rc-accent-hover) !important;
+  border-color: var(--rc-accent-hover) !important;
+}
+#app .rc-page :is(.rc-panel-actions, .rc-filter, .rc-dialog-foot) button.primary:disabled {
+  background: var(--rc-surface) !important;
+  border-color: var(--rc-line) !important;
+  color: var(--rc-muted) !important;
+  cursor: not-allowed;
+}
 /* 图标按钮：金色 SVG 与文字同轴，图标不被按钮压缩变形。 */
 .rc-page :is(.rc-panel-actions button, .section-heading .primary, .rc-filter .primary, .rc-icon) {
   display: inline-flex;
@@ -180,7 +238,7 @@
 /* 一体式搜索框：容器带边框与背景，图标嵌在框内左侧，input 去掉自身边框 */
 .rc-search {
   display: flex; align-items: center; gap: 8px; flex: 1 1 240px;
-  min-block-size: 36px; padding: 0 12px;
+  min-block-size: 38px; padding: 0 12px;
   border: 1px solid var(--rc-line); border-radius: var(--rc-r-sm);
   background: var(--rc-paper);
   transition: border-color .16s ease, box-shadow .16s ease;
@@ -200,7 +258,7 @@
   font-size: .86rem;
 }
 .rc-filter select {
-  min-block-size: 34px;
+  min-block-size: 38px;
   padding: 6px 10px;
   border: 1px solid var(--rc-line);
   border-radius: var(--rc-r-sm);

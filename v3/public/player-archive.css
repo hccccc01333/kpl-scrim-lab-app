@@ -1181,12 +1181,7 @@ progress.arch-claim-track::-moz-progress-bar {
   margin-inline: 6px;
   color: var(--pa-muted);
 }
-#app #content .arch-page[data-pl-page="archive"] .arch-top h1 {
-  font-size: clamp(2rem, 2.6vw, 2.75rem) !important;
-  font-weight: 750 !important;
-  line-height: 1.15 !important;
-  letter-spacing: -.035em !important;
-}
+/* H1 的字号/字重/字距由 page-header.css 的版面契约统一，这里不再覆盖。 */
 #app #content .arch-page[data-pl-page="archive"] .arch-subtitle {
   margin: 8px 0 0 !important;
   color: var(--pa-muted) !important;
@@ -1272,18 +1267,18 @@ progress.arch-claim-track::-moz-progress-bar {
   font-variant-numeric: tabular-nums;
 }
 #app #content .arch-page[data-pl-page="archive"] .arch-btn.is-primary {
-  min-block-size: 42px !important;
+  min-block-size: var(--control-height) !important;
   padding-inline: 16px !important;
-  border-color: var(--pa-ink) !important;
-  border-radius: 9px !important;
-  background: var(--pa-ink) !important;
+  border-color: var(--accent) !important;
+  border-radius: var(--r-sm) !important;
+  background: var(--accent) !important;
   color: var(--pa-surface) !important;
-  font-size: 13px !important;
+  font-size: var(--fs-body) !important;
   font-weight: 650 !important;
 }
 #app #content .arch-page[data-pl-page="archive"] .arch-btn.is-primary:hover {
-  background: color-mix(in srgb, var(--pa-ink) 86%, var(--pa-surface)) !important;
-  border-color: color-mix(in srgb, var(--pa-ink) 86%, var(--pa-surface)) !important;
+  background: var(--accent-hover) !important;
+  border-color: var(--accent-hover) !important;
 }
 
 /* 战队分组：一个章节一块灰带，内部只留账目行 */

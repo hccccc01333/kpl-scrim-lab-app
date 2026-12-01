@@ -32,6 +32,35 @@ def test_default_doc_fields_real(isolated):
     assert not (isolated / grade_rules.FILENAME).exists()
 
 
+def test_share_fields_are_active_and_gradeable(isolated):
+    doc = grade_rules.load()
+    for key, label in (('goldShare', '经济占比'), ('damageShare', '输出占比'), ('takenShare', '承伤占比'),
+                       ('towerShare', '对塔伤害占比'), ('controlShare', '控制占比')):
+        rule = doc['subjects']['游走'][key]
+        assert rule['label'] == label
+        assert rule['unit'] == '%'
+        assert rule['source'] == 'player'
+        assert rule['active'] is True
+        assert rule['estimate'] is True
+        assert grade_rules.field_value({key: 20}, rule) == 20
+    assert grade_rules.grade('游走', 'goldShare', 14, doc)['level'] == 'elite'
+    assert grade_rules.grade('游走', 'takenShare', 45, doc)['level'] == 'low'
+
+
+def test_view_metrics_defaults_and_roundtrip(isolated):
+    doc = grade_rules.load()
+    assert set(doc['viewMetrics']) == set(grade_rules.SUBJECT_LABELS)
+    assert 'takenPerDeath' in doc['viewMetrics']['游走']
+    assert 'killsPerGame' in doc['viewMetrics']['发育路']
+    doc['viewMetrics']['游走'] = ['kda']
+    saved = grade_rules.save(doc)
+    assert saved['viewMetrics']['游走'] == ['kda']
+    assert grade_rules.read_saved()['viewMetrics']['游走'] == ['kda']
+    bad = grade_rules.normalize(None)
+    bad['viewMetrics']['游走'] = ['不存在的指标']
+    assert not grade_rules._valid(bad)
+
+
 def test_all_rules_have_source_key_unit(isolated):
     doc = grade_rules.load()
     for subject, fields in doc['subjects'].items():
@@ -161,4 +190,13 @@ def test_save_roundtrip_keeps_active_flags(isolated):
     saved = grade_rules.save(doc)
     assert saved['subjects']['对抗路']['vision']['active'] is True
     assert grade_rules.read_saved()['subjects']['对抗路']['vision']['active'] is True
+
+
+def test_derived_comparison_fields_default_inactive(isolated):
+    doc = grade_rules.load()
+    for key in ('cutC', 'csPassRate', 'enemyJungleGoldAvg', 'dragonRate', 'neutralControlRate'):
+        assert key in doc['subjects']['游走']
+        assert doc['subjects']['游走'][key]['active'] is False
+        assert doc['subjects']['游走'][key]['estimate'] is True
+    assert 'controlPerGame' not in doc['subjects']['游走']  # 复用 control_time，不重复配置
 

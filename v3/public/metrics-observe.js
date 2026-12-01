@@ -2,7 +2,8 @@
  *
  * 选手一律以选手ID出现（营地游戏名只在 lookupName 里供取数）。
  * 栏数由选了几个对象决定：选几个就画几栏，不再提供排版开关；
- * 对比方式固定为分栏对比；数据源可选本队选手 / 战队（选队后再挑本队ID）/ KPL 分路平均；
+ * 对比方式固定为分栏对比；数据源可选本队选手 / 本队 vs 战队（本队选手在该队的样本）/
+ * 对手选手（选队后挑该队自己的选手，用于赛前侦察）/ KPL 分路平均；
  * 指标与四档阈值取赛训组 grade-rules；
  * 筛选 BO × 赛事 × 类型 × 时间窗；趋势含巅峰分 / 段位 / 英雄战力（占位）。
  * 数据逻辑在 modules/metrics-engine.js，本文件只负责控件、渲染与事件。
@@ -19,8 +20,9 @@
 import {
   createMetricsEngine, lineChartSvg,
   MAX_POINTS, BO_OPTIONS, TYPE_OPTIONS, WINDOW_OPTIONS, DEFAULT_FILTERS,
-} from './modules/metrics-engine.js?v=20261124mo4';
+} from './modules/metrics-engine.js?v=20261129metrics2';
 import { glyph, deco } from './ui-icons.js';
+import { viewMetricsOf, catalogOf, metricPickerHtml, bindPicker } from './modules/lane-metrics.js?v=20261129metrics2';
 
 export const HASH = 'metrics-observe';
 
@@ -28,7 +30,7 @@ const defaultEsc = (v) => String(v ?? '').trim().replace(/[&<>"']/g, (ch) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[ch]));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const SOURCES = [['own', '本队选手'], ['team', '战队'], ['kpl', 'KPL 分路平均']];
+const SOURCES = [['own', '本队选手'], ['team', '本队 vs 战队'], ['opponent', '对手选手'], ['kpl', 'KPL 分路平均']];
 const LANES = ['', '对抗路', '发育路', '中路', '打野·野核', '打野·坦野', '游走'];
 const laneLabel = (lane) => (lane ? ({ '打野·野核': '打野 · 野核', '打野·坦野': '打野 · 坦野' }[lane] || lane) : '全部分路');
 const sourceLabel = (source) => (SOURCES.find((s) => s[0] === source) || ['', '未知'])[1];
@@ -48,12 +50,13 @@ export function render(h = {}) {
       <div class="mo-head-top"><span class="mo-kicker">TRAINING · METRICS OBSERVE</span>
         <span class="mo-scope" data-mo-scope>赛训组指标口径</span></div>
       ${deco('divider-title')}
-      <h1>本队选手指标观察</h1>
+      <h1>选手指标观察</h1>
     </header>
 
     <section class="mo-panel mo-setup" aria-labelledby="${uid}-setup-title">
       <div class="mo-panel-head"><h2 id="${uid}-setup-title">${glyph('chart', { size: 20 })}观察设置</h2>
-        <button type="button" class="control mo-refresh" data-mo-refresh>${refreshIcon}<span data-mo-refresh-label>刷新数据</span></button></div>
+        <div class="mo-head-actions"><span data-mo-picker></span>
+          <button type="button" class="control mo-refresh" data-mo-refresh>${refreshIcon}<span data-mo-refresh-label>刷新数据</span></button></div></div>
       <div class="mo-setup-grid">
         <fieldset class="mo-fs mo-fs-filters"><legend>筛选与指标</legend>
           <div class="mo-fields">
@@ -111,7 +114,7 @@ export function createMetricsObservePage(h = {}) {
     filters: { ...DEFAULT_FILTERS },
     result: null, loading: false, error: '',
   };
-  let root = null, bound = null, generation = 0, statusNode = null;
+  let root = null, bound = null, generation = 0, statusNode = null, unbindPicker = null;
 
   /* ── 工具 ─────────────────────────────────────────────────────────── */
   const $ = (sel) => (root ? root.querySelector(sel) : null);
@@ -178,6 +181,15 @@ export function createMetricsObservePage(h = {}) {
     if (!all.core.concat(all.attrs).some((m) => m.key === state.metric)) state.metric = all.core[0] ? all.core[0].key : 'gpm';
     sel.value = state.metric;
   }
+  function paintPicker() {
+    const host = $('[data-mo-picker]');
+    if (!host) return;
+    const doc = engine.sources && engine.sources.rules;
+    const lane = state.lane || '';
+    host.innerHTML = lane
+      ? metricPickerHtml({ lane, selected: viewMetricsOf(doc, lane), defs: catalogOf(doc), ruleDoc: doc, id: `${uid}-lm` })
+      : '<span class="mo-picker-hint">先选择分路，再配置对比指标</span>';
+  }
   function paintCompetitions() {
     const sel = $('[data-mo-comp]');
     if (!sel) return;
@@ -185,10 +197,16 @@ export function createMetricsObservePage(h = {}) {
     sel.innerHTML = `<option value="">全部赛事</option>` + comps.map((c) =>
       `<option value="${esc(c.id)}"${String(c.id) === String(state.filters.comp) ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
   }
+  function sourceHint() {
+    if (state.source === 'team') return ' · 本队选手 × 所选战队';
+    if (state.source === 'opponent') return ' · 所选战队自己的选手';
+    if (state.source === 'kpl') return ' · KPL 分路平均，无逐局样本';
+    return '';
+  }
   function pickOptions() {
     const list = engine.listSubjects({ source: state.source, lane: state.lane, team: state.team });
-    const suffix = state.source === 'team' ? ` · 对 ${state.team}` : '';
-    return list.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} · ${esc(p.lane || '位置未知')} · ${Number(p.games) || 0} 局${esc(suffix)}</option>`).join('');
+    const suffix = state.source === 'team' ? ` · 对 ${state.team}` : (state.source === 'opponent' ? ` · ${state.team}` : '');
+    return list.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.lane || '位置未知')} · ${Number(p.games) || 0} 局${esc(suffix)}</option>`).join('');
   }
   function teamOptions() {
     const teams = engine.listTeams();
@@ -197,7 +215,7 @@ export function createMetricsObservePage(h = {}) {
   function chipsHtml() {
     if (!state.picks.length) return `<li class="mo-chip is-empty">${glyph('players', { size: 20 })}<b>还没有对比对象</b><span>在上方选择选手ID加入</span></li>`;
     return state.picks.map((p, i) => `<li class="mo-chip is-${esc(p.source)}">
-      ${mono(p.name)}<span>${esc(p.name)}</span><small>${esc(sourceLabel(p.source))}${p.opponentTeam ? ` · 对 ${esc(p.opponentTeam)}` : ''}</small>
+      ${mono(p.name)}<span>${esc(p.name)}</span><small>${esc(sourceLabel(p.source))}${p.opponentTeam ? ` · 对 ${esc(p.opponentTeam)}` : ''}${p.teamName ? ` · ${esc(p.teamName)}` : ''}</small>
       <button type="button" data-mo-remove="${i}" data-mo-name="${esc(p.name)}" aria-label="移除 ${esc(p.name)}">×</button>
     </li>`).join('');
   }
@@ -211,12 +229,12 @@ export function createMetricsObservePage(h = {}) {
         <div class="mo-field mo-source-control"><label for="${uid}-source-0">数据源</label>
           <select id="${uid}-source-0" data-mo-source aria-describedby="${uid}-source-note-0">${SOURCES.map(([v, l]) =>
             `<option value="${v}"${state.source === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          <span id="${uid}-source-note-0" class="mo-source-note">${glyph('warning', { size: 16 })}切换数据源会清空已选</span></div>
-        ${state.source === 'team' ? `<div class="mo-field"><label for="${uid}-team-0">战队</label>
+          <span id="${uid}-source-note-0" class="mo-source-note">${glyph('warning', { size: 16 })}切换数据源会清空已选${sourceHint()}</span></div>
+        ${['team', 'opponent'].includes(state.source) ? `<div class="mo-field"><label for="${uid}-team-0">${state.source === 'opponent' ? '对手战队' : '战队'}</label>
           <select id="${uid}-team-0" data-mo-team><option value="">选择战队…</option>${teamOptions()}</select></div>` : ''}
         <div class="mo-field"><label for="${uid}-pick-0">追加选手</label>
           <select id="${uid}-pick-0" data-mo-pick aria-describedby="${uid}-pick-hint-0">
-            <option value="">选择后加入…</option>${state.source === 'team' && !state.team ? '' : pickOptions()}</select>
+            <option value="">选择后加入…</option>${['team', 'opponent'].includes(state.source) && !state.team ? '' : pickOptions()}</select>
           <span id="${uid}-pick-hint-0" class="visually-hidden">选中后按选手ID加入，可添加多名，选几个就画几栏</span></div>
       </div>
       <ul class="mo-chips" data-mo-chips="0">${chipsHtml()}</ul>
@@ -224,8 +242,8 @@ export function createMetricsObservePage(h = {}) {
   }
   function resetPicks() {
     const available = engine.listSubjects({ source: state.source, lane: state.lane, team: state.team });
-    const names = new Set(available.map((p) => `${p.name}|${p.opponentTeam || ''}`));
-    state.picks = state.picks.filter((p) => names.has(`${p.name}|${p.opponentTeam || ''}`));
+    const ids = new Set(available.map((p) => p.id));
+    state.picks = state.picks.filter((p) => ids.has(p.id));
     if (!state.picks.length) {
       const first = available[0];
       if (first) state.picks = [first];
@@ -236,9 +254,8 @@ export function createMetricsObservePage(h = {}) {
   function tableHtml(table, capId) {
     // 属性字段还没有真实逐局样本，整张占位表不展示。
     if (table.placeholder) return '';
-    // 没有任何可用样本的指标整行不显示；KPL 只输出能算的字段，其余字段不会出现在这张表里。
-    const rows = (table.rows || []).filter((row) =>
-      (row.cells || []).some((c) => (c.samples || 0) > 0 || isNum(c.value)));
+    // 已选指标即使暂时无样本也保留行，显示“暂无数据”和规则状态，避免自定义项像被吞掉。
+    const rows = table.rows || [];
     if (!rows.length) return '';
     const names = ((rows[0] && rows[0].cells) || []).map((c) => c.subject);
     return `<div class="mo-table-wrap" tabindex="0" role="region" aria-labelledby="${capId}">
@@ -291,12 +308,18 @@ export function createMetricsObservePage(h = {}) {
       }
     }
     box.style.setProperty('--mo-cols', String(Math.max(1, state.picks.length)));
+    const viewKeys = viewMetricsOf(engine.sources && engine.sources.rules, r.effectiveLane || state.lane);
+    const coreRows = (r.coreTable || []).filter((row) => viewKeys.includes(row.key));
     const capBase = `${uid}-core-cap`;
-    box.innerHTML = `<div class="mo-result-head"><h2>${deco('section-triangle')}指标对比结果</h2>
+    box.innerHTML = `<div class="mo-result-head"><div><h2>${deco('section-triangle')}指标对比结果</h2>
         <p>规则主体：${esc(r.ruleSubject || '未取到赛训组规则')} · 生效分路：${esc(laneLabel(r.effectiveLane))} · ${esc(scopeText(false))}</p></div>
+        ${state.lane ? metricPickerHtml({ lane: state.lane, selected: viewMetricsOf(engine.sources && engine.sources.rules, state.lane),
+          defs: catalogOf(engine.sources && engine.sources.rules), ruleDoc: engine.sources && engine.sources.rules,
+          id: `${uid}-results-lm` }) : ''}</div>
       <div class="mo-figures">${figs.length ? figs.join('') : `<div class="mo-empty">${glyph('chart', { size: 20 })}${r.series.every((s) => s.baseline) ? 'KPL 分路平均没有逐局趋势，指标见下方表格。' : '当前筛选没有可画的数据点。'}</div>`}</div>
       <div class="mo-tables">
-        ${tableHtml({ rows: r.coreTable }, capBase)}
+        ${coreRows.length ? tableHtml({ rows: coreRows }, capBase)
+          : `<p class="mo-empty">当前分路没有选择对比指标，点「自定义指标」勾选。</p>`}
         ${tableHtml({ rows: r.attrTable, placeholder: true }, `${uid}-attr-cap`)}
       </div>`;
     box.setAttribute('aria-busy', 'false');
@@ -311,14 +334,24 @@ export function createMetricsObservePage(h = {}) {
     if (!silent) announce('正在重算指标与曲线…');
     try {
       const list = subjects();
-      if (!list.length) throw new Error('还没有选择对比对象。');
+      if (!list.length) {
+        state.result = null;
+        state.error = '';
+        if (box) {
+          box.setAttribute('aria-busy', 'false');
+          box.innerHTML = `<div class="mo-empty">${glyph('players', { size: 20 })}当前筛选下没有可对比对象，请调整数据源、分路或先完成选手绑定。</div>`;
+        }
+        announce('当前筛选下没有可对比对象');
+        return;
+      }
       const result = await engine.buildComparison({ subjects: list, metricKey: state.metric, filters: state.filters,
         lane: state.lane, mode: state.mode });
       if (gen !== generation || !root) return;
       result.metric = engine.findMetric(result.effectiveLane, state.metric) || { key: state.metric, label: state.metric, unit: '' };
       result.series.forEach((s) => {
         if (s.subject.__slot == null) {
-          const match = list.find((x) => x.name === s.subject.name && (x.opponentTeam || '') === (s.subject.opponentTeam || ''));
+          const match = list.find((x) => x.id === s.subject.id)
+            || list.find((x) => x.name === s.subject.name && (x.opponentTeam || '') === (s.subject.opponentTeam || ''));
           s.subject.__slot = match ? match.__slot : 0;
         }
       });
@@ -344,10 +377,12 @@ export function createMetricsObservePage(h = {}) {
       paintCompetitions();
       if (!state.lane) {
         const own = engine.listSubjects({ source: 'own' })[0];
-        state.lane = own && own.lane ? own.lane : '中路';
+        const rawLane = own && own.lane ? own.lane : '中路';
+        state.lane = rawLane === '打野' ? '打野·野核' : rawLane;
         const sel = $('[data-mo-lane]'); if (sel) sel.value = state.lane;
       }
       paintMetricOptions();
+      paintPicker();
       resetPicks();
       paintSubjects();
       await refresh({ silent: true });
@@ -384,7 +419,7 @@ export function createMetricsObservePage(h = {}) {
     if (!root || !t.dataset) return;
     if (t.hasAttribute('data-mo-lane')) {
       state.lane = t.value;
-      paintMetricOptions(); resetPicks(); paintSubjects(); refresh();
+      paintMetricOptions(); paintPicker(); resetPicks(); paintSubjects(); refresh();
       return;
     }
     if (t.hasAttribute('data-mo-metric')) { state.metric = t.value; refresh(); return; }
@@ -400,7 +435,7 @@ export function createMetricsObservePage(h = {}) {
     if (t.hasAttribute('data-mo-to')) { state.filters.to = t.value; refresh(); return; }
     if (t.hasAttribute('data-mo-source')) {
       state.source = t.value;
-      state.team = state.source === 'team' ? (engine.listTeams()[0] || {}).name || '' : '';
+      state.team = ['team', 'opponent'].includes(state.source) ? (engine.listTeams()[0] || {}).name || '' : '';
       state.picks = [];
       resetPicks(); paintSubjects(); refresh();
       return;
@@ -415,8 +450,8 @@ export function createMetricsObservePage(h = {}) {
       const name = t.value;
       if (!name) return;
       const picked = engine.listSubjects({ source: state.source, lane: state.lane, team: state.team })
-        .find((p) => p.name === name && (p.opponentTeam || '') === state.team);
-      if (picked && !state.picks.some((p) => p.name === picked.name && (p.opponentTeam || '') === (picked.opponentTeam || ''))) {
+        .find((p) => p.id === name);
+      if (picked && !state.picks.some((p) => p.id === picked.id)) {
         state.picks.push(picked);
         paintSubjects();
         announce(`已将 ${picked.name} 加入第 ${state.picks.length} 栏`);
@@ -431,20 +466,32 @@ export function createMetricsObservePage(h = {}) {
     engine.invalidate();
     load();
   }
+  function onViewSaved() {
+    if (!root) return;
+    engine.invalidate();
+    load();
+  }
   function bind(node) {
     if (bound === node) return;
     if (bound) dispose();
     bound = node;
     node.addEventListener('click', onClick);
     node.addEventListener('change', onChange);
-    // grade-rules.js / rule-snapshots.js 都把事件派发在 document 上且不冒泡。
+    // grade-rules.js / rule-snapshots.js / lane-metrics.js 都把事件派发在 document 上且不冒泡。
     document.addEventListener('grade-rules:saved', onRulesSaved);
+    document.addEventListener('lane-metrics:saved', onViewSaved);
+    unbindPicker = bindPicker({ root: node, apiBase: API_BASE,
+      getState: () => ({ doc: engine.sources && engine.sources.rules, lane: state.lane }),
+      onSaved: () => announce('对比指标已保存，全组生效。'),
+      onError: (error) => announce(error.message || '指标保存失败', true) });
   }
   function dispose() {
     if (bound) {
       bound.removeEventListener('click', onClick);
       bound.removeEventListener('change', onChange);
       document.removeEventListener('grade-rules:saved', onRulesSaved);
+      document.removeEventListener('lane-metrics:saved', onViewSaved);
+      if (unbindPicker) { unbindPicker(); unbindPicker = null; }
       bound = null;
     }
     generation++;

@@ -67,6 +67,16 @@ export const CORE_EXTRAS = [
   { key: 'damageShare', label: '输出占比', unit: '%', direction: 'up' },
   { key: 'goldShare', label: '经济占比', unit: '%', direction: 'up' },
   { key: 'takenShare', label: '承伤占比', unit: '%', direction: 'down' },
+  { key: 'takenPerDeath', label: '每死承伤', unit: '伤害', direction: 'down' },
+  { key: 'controlPerGame', label: '场均控制时长', unit: '秒', direction: 'up' },
+  { key: 'deathsPerGame', label: '场均死亡', unit: '次', direction: 'down' },
+  { key: 'killsPerGame', label: '场均击杀', unit: '次', direction: 'up' },
+  { key: 'assistsPerGame', label: '场均助攻', unit: '次', direction: 'up' },
+  { key: 'csPassRate', label: '补刀达标率', unit: '%', direction: 'up' },
+  { key: 'enemyJungleGoldAvg', label: '平均对方野怪经济', unit: '金', direction: 'up' },
+  { key: 'cutC', label: '切 C 率', unit: '%', direction: 'up' },
+  { key: 'dragonRate', label: '控龙率', unit: '%', direction: 'up' },
+  { key: 'neutralControlRate', label: '中立资源控制率', unit: '%', direction: 'up' },
 ];
 
 /* 属性趋势字段：档案字段尚未建立，全部是占位数据（界面必须标注）。 */
@@ -115,8 +125,9 @@ export function downsample(points, max = MAX_POINTS) {
 
 /** 规则四档评级：up 越高越好，down 越低越好；阈值取规则文档的前三档。 */
 export function gradeValue(value, metric) {
-  if (!isNum(value) || !metric || !Array.isArray(metric.thresholds) || metric.thresholds.length < 3) {
-    return { level: 'na', label: metric && metric.fromRule ? '样本不足' : '规则未设阈值' };
+  if (!isNum(value)) return { level: 'na', label: '暂无数据' };
+  if (!metric || !Array.isArray(metric.thresholds) || metric.thresholds.length < 3) {
+    return { level: 'na', label: metric && metric.fromRule ? '规则未配置' : '规则未设阈值' };
   }
   const t = metric.thresholds.map(Number);
   const down = metric.direction === 'down';
@@ -219,6 +230,24 @@ function metricValue(row, metric) {
   const key = metric.key || metric.gradeKey;
   const alt = metric.gradeKey && metric.gradeKey !== key ? metric.gradeKey : null;
   const pick = (name) => (isNum(row[name]) ? row[name] : (alt && isNum(row[alt]) ? row[alt] : null));
+  if (key === 'takenPerDeath') {
+    const direct = pick(key);
+    if (direct !== null) return direct;
+    return isNum(row.taken) && isNum(row.deaths) && row.deaths > 0 ? row.taken / row.deaths : null;
+  }
+  if (key === 'controlPerGame') {
+    const direct = pick(key);
+    if (direct !== null) return direct;
+    const total = isNum(row.ctrlTime) ? row.ctrlTime : (isNum(row.control) ? row.control : null);
+    if (total !== null) return total;
+    return isNum(row.ctrlPerMin) && isNum(row.minutes) ? row.ctrlPerMin * row.minutes : null;
+  }
+  if (['deathsPerGame', 'killsPerGame', 'assistsPerGame'].includes(key)) {
+    const direct = pick(key);
+    if (direct !== null) return direct;
+    const base = { deathsPerGame: 'deaths', killsPerGame: 'kills', assistsPerGame: 'assists' }[key];
+    return isNum(row[base]) ? row[base] : null;
+  }
   let v;
   if (metric.source === 'tile') {
     const tiles = row.campTiles || row.tiles || [];
@@ -237,18 +266,32 @@ function mean(values) {
 }
 /* 分均类指标与服务端看板同口径：Σ总量 / Σ分钟；
    逐局均值只用于曲线和分布，不能拿来当汇总值。 */
-const RATE_TOTALS = { gpm: 'gold', dpm: 'damage', tpm: 'taken', dtpm: 'taken' };
+const RATE_TOTALS = { gpm: 'gold', dpm: 'damage', tpm: 'taken', dtpm: 'taken', hdpm: 'heroDamage' };
 function aggregateValue(key, rows, metric) {
   const totalKey = RATE_TOTALS[key];
-  if (!totalKey) return mean(rows.map((row) => metricValue(row, metric)));
-  let total = 0;
-  let minutes = 0;
-  for (const row of rows) {
-    if (!isNum(row[totalKey]) || !isNum(row.minutes) || row.minutes <= 0) continue;
-    total += row[totalKey];
-    minutes += row.minutes;
+  if (totalKey) {
+    let total = 0;
+    let minutes = 0;
+    for (const row of rows) {
+      if (!isNum(row[totalKey]) || !isNum(row.minutes) || row.minutes <= 0) continue;
+      total += row[totalKey];
+      minutes += row.minutes;
+    }
+    return minutes ? total / minutes : null;
   }
-  return minutes ? total / minutes : null;
+  if (key === 'takenPerDeath') {
+    const valid = rows.filter((row) => isNum(row.taken) && isNum(row.deaths) && row.deaths > 0);
+    const deaths = valid.reduce((sum, row) => sum + row.deaths, 0);
+    return deaths ? valid.reduce((sum, row) => sum + row.taken, 0) / deaths : null;
+  }
+  if (['deathsPerGame', 'killsPerGame', 'assistsPerGame', 'controlPerGame'].includes(key)) {
+    const base = { deathsPerGame: 'deaths', killsPerGame: 'kills', assistsPerGame: 'assists',
+      controlPerGame: 'ctrlTime' }[key];
+    const values = rows.map((row) => isNum(row[base]) ? row[base]
+      : (key === 'controlPerGame' && isNum(row.control) ? row.control : null)).filter(isNum);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  }
+  return mean(rows.map((row) => metricValue(row, metric)));
 }
 
 /**
@@ -272,7 +315,8 @@ export function createMetricsEngine(options = {}) {
   /* 营地游戏名 → 选手ID：优先 memberId，其次匹配与编组登记的 camp_user_id / 别名。
      没建ID的账号返回 null，不进分析页（游戏名只留在 lookupName 供取数）。 */
   function boundName(p) {
-    const members = (sources && sources.board && sources.board.identity && sources.board.identity.members) || [];
+    const identity = (sources && sources.board && sources.board.identity) || {};
+    const members = [...(identity.members || []), ...(identity.allMembers || [])];
     if (p && p.memberId) {
       const owner = members.find((m) => m.id === p.memberId);
       if (owner) return owner.label || owner.name || p.name;
@@ -298,6 +342,7 @@ export function createMetricsEngine(options = {}) {
       sources = {
         // 未保存过规则时不要拿内置默认档位给指标评级，跟对局/选手页一致。
         rules: rules && rules.saved && rules.subjects ? rules : { subjects: {} },
+        ruleDefaults: rules && rules.defaults ? rules.defaults : {},
         board: board && Array.isArray(board.players) ? board : { players: [], games: [] },
         competitions: Array.isArray(competitions?.competitions) ? competitions.competitions : [],
         kpl: kpl && kpl.lanes ? kpl : { lanes: {} },
@@ -336,18 +381,24 @@ export function createMetricsEngine(options = {}) {
           samples: { winRate: cell.games, heroWinRate: cell.heroWinSamples || 0 },
         }));
     }
+    /* 对手选手按战队取：同一个昵称可能出现在两支队伍里，不选队就不给列表，
+       避免把不同战队的同名营地号混成一个人。 */
+    if (source === 'opponent' && !team) return [];
     const side = source === 'opponent' ? 'enemy' : 'own';
     const byId = new Map();
     for (const p of (src.board.players || [])) {
       if ((p.side || 'own') !== side || (p.games || 0) <= 0) continue;
       if (lane && !familyMatch(p.lane, lane)) continue;
+      if (source === 'opponent' && team && text(p.teamName) !== team) continue;
       const split = source === 'team' && team ? ((p.splits && p.splits.opponent && p.splits.opponent[team]) || null) : null;
       if (source === 'team' && (!split || (split.games || 0) <= 0)) continue;
-      const label = boundName(p);
-      if (!label) continue; /* 未建ID的营地号不进分析页 */
-      const subject = { id: `${source}:${label}`, name: label, lookupName: p.name, bound: true,
+      /* 本队选手必须有稳定 ID；对手营地号没有建 ID 时用昵称做展示身份。 */
+      const label = boundName(p) || (source === 'opponent' ? text(p.name) : '');
+      if (!label) continue;
+      const subject = { id: `${source}:${team || ''}:${label}`, name: label, lookupName: p.name, bound: true,
         source, lane: p.lane || '', games: split ? split.games : (p.games || 0),
-        opponentTeam: source === 'team' ? team : '' };
+        opponentTeam: source === 'team' ? team : '',
+        teamName: source === 'opponent' ? text(p.teamName) : '' };
       const previous = byId.get(label);
       if (!previous || subject.games > previous.games) byId.set(label, subject);
     }
@@ -372,9 +423,10 @@ export function createMetricsEngine(options = {}) {
       key, label: text(rule.label || key), unit: text(rule.unit || ''), direction: rule.direction === 'down' ? 'down' : 'up',
       thresholds: Array.isArray(rule.thresholds) ? rule.thresholds : [], fromRule: true,
       gradeKey: text(rule.key || key), source: rule.source === 'tile' ? 'tile' : 'player', placeholder: false,
+      minuteStandard: rule.minuteStandard || null,
     })) : [];
     const extras = CORE_EXTRAS.map((m) => ({ ...m, thresholds: [], fromRule: false, gradeKey: m.key,
-      source: 'player', placeholder: false }));
+      source: 'player', placeholder: false })).filter((extra) => !fromRules.some((rule) => rule.key === extra.key));
     const core = fromRules.concat(extras);
     return { ruleSubject, core, attrs: ATTR_FIELDS.map((m) => ({ ...m, fromRule: false, gradeKey: m.key, source: 'attr' })) };
   }
@@ -382,6 +434,20 @@ export function createMetricsEngine(options = {}) {
   function findMetric(lane, key) {
     const all = listMetrics(lane);
     return all.core.concat(all.attrs).find((m) => m.key === key) || null;
+  }
+
+  function csPassRate(row) {
+    const lane = text(row && row.lane);
+    const subjects = (sources && sources.ruleDefaults && sources.ruleDefaults.subjects) || {};
+    const saved = (sources && sources.rules && sources.rules.subjects) || {};
+    const table = saved[lane]?.cs?.minuteStandard || subjects[lane]?.cs?.minuteStandard;
+    if (!table || !isNum(row.cs) || !isNum(row.minutes) || row.minutes <= 0) return null;
+    const keys = Object.keys(table).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+    if (!keys.length) return null;
+    const minute = Math.max(18, Math.round(row.minutes));
+    const lower = keys.filter((key) => key <= minute);
+    const standard = Number(table[String(lower.at(-1) ?? keys[0])]);
+    return Number.isFinite(standard) ? (row.cs >= standard ? 100 : 0) : null;
   }
 
   async function rowsFor(subject) {
@@ -396,6 +462,7 @@ export function createMetricsEngine(options = {}) {
       ...row,
       winRate: row.result === 'win' ? 100 : (row.result === 'loss' ? 0 : null),
       heroWinRate: isNum(kplHeroes[row.hero]?.winRate) ? kplHeroes[row.hero].winRate : null,
+      csPassRate: csPassRate(row),
     }));
   }
 

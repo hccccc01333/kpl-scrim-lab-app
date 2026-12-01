@@ -3,6 +3,8 @@ import { equipIcons } from './equipment-icons.js';
 import { glyph, deco } from './ui-icons.js';
 import { featureSections } from './feature-sections.js?v=20261123nav';
 import { createWorkbenchUI, loadingSkeleton } from './workbench-ui.js';
+import { applyLayoutSystem } from './layout-system.js';
+import { ensureRouteStyles } from './route-styles.js';
 import { createChecklist } from './tour.js?v=20261126tour3';
 import { initUpdateBanner } from './update-banner.js';
 import { diagnosticBlock, bindDiagnosticCopy, errorEntry } from './diagnostics.js';
@@ -50,7 +52,7 @@ const nav = [
 ];
 const labels = Object.fromEntries(nav);
 for (const pages of Object.values(featureSections)) for (const [key, label] of pages) labels[key] = label;
-Object.assign(labels, { ingest: '采集', biggame: '大场分析', cross: '跨场分析', matching: '匹配与编组', 'series-builder': '系列赛编组', rules: '规则中心', 'match-notes': '赛训', 'team-profile': '本队', profiles: '本队选手档案', match: '对局复盘', player: '选手详情', playerdetail: '选手个人页', team: '战队详情', hero: '英雄详情', report: '分析报告', review: '缺失值审查', shots: '截图 OCR', videos: '录屏', replays: '回放', imported: '已采集对局', capture: '导入表格', economy: '经济转折', tempo: '节奏分析', opponents: '对方战队', teams: '战队分析', players: '选手分析', heroes: '英雄分析', teamtraining: '交手记录', ownership: '对手归属', pending: '待确认', session: '训练课', competitions: '赛事', competition: '赛事详情', weekly: '训练周报', 'snapshot-center': '快照中心' });
+Object.assign(labels, { ingest: '采集', biggame: '大场分析', cross: '跨场分析', matching: '匹配与编组', 'series-builder': '系列赛编组', rules: '规则中心', 'match-notes': '赛训', 'team-profile': '本队', profiles: '本队选手档案', match: '对局复盘', player: '选手详情', playerdetail: '选手个人页', team: '战队详情', hero: '英雄详情', report: '分析报告', review: '缺失值审查', shots: '截图 OCR', videos: '录屏', replays: '回放', imported: '已采集对局', capture: '导入表格', economy: '经济转折', tempo: '节奏分析', opponents: '对方战队', teams: '战队分析', players: '选手分析', heroes: '英雄分析', ownership: '对手归属', pending: '待确认', session: '训练课', competitions: '赛事', competition: '赛事详情', weekly: '训练周报', 'snapshot-center': '快照中心' });
 function sectionFor(name) {
   const detail = { match: 'matches', player: 'players', playerdetail: 'players', team: 'teams', hero: 'heroes', report: 'reports', review: 'ingest', shots: 'ingest', videos: 'ingest', replays: 'ingest', imported: 'ingest', capture: 'ingest', economy: 'matches', tempo: 'matches', opponents: 'opponents', ownership: 'setup', pending: 'setup', effect: 'setup', session: 'setup', competition: 'competitions', weekly: 'setup' }[name] || name;
   return Object.keys(featureSections).find((section) => featureSections[section].some(([key]) => key === detail)) || detail;
@@ -114,22 +116,17 @@ const HEADING_ICONS = {
    带 data-deco 的节点直接跳过，重绘后不会叠图标。 */
 function decorateHeadings(routeName) {
   const h1 = document.querySelector('#content h1:not([data-deco])');
-  /* 所有常规页共用一个页头骨架：面包屑给出「分组 · 页面」眉题，标题统一字号/字族。
-     周报与对话框是独立语义，保持原有排版。 */
-  if (h1 && routeName !== 'weekly' && !h1.closest('.report-sheet--weekly, dialog')) {
+  /* 所有常规页共用一个页头骨架：主标题 + 一行说明，字号/字族由 page-header.css 统一。
+     顶部面包屑已经给出「工作台 > 页面」，页头不再重复一枚金色眉题。
+     周报、详情页与对话框是独立语义，保持原有排版——详情页的 h1 往往是
+     选手 ID/比分之类的数据字段，不是页面标题。 */
+  const ENTITY_ROUTES = new Set(['playerdetail', 'team', 'match', 'hero', 'player', 'session', 'competition', 'report']);
+  if (h1 && routeName !== 'weekly' && !ENTITY_ROUTES.has(routeName) && !h1.closest('.report-sheet--weekly, dialog, .md-page')) {
     const host = h1.parentElement;
     if (host) {
       host.classList.add('page-h1-host');
       const container = host.closest('.page-intro, .pbr-title, .comp-lead-row, .opp-page-head, .tm-dossier-copy, .hero-masthead, .report-title, header') || host.parentElement;
       container?.classList.add('page-header-unified');
-      if (!host.querySelector(':scope > .page-h1-kicker')) {
-        const section = document.querySelector('[data-ui-section]')?.textContent?.trim() || labels[sectionFor(routeName)] || '';
-        const page = document.querySelector('[data-ui-page]')?.textContent?.trim() || labels[routeName] || '';
-        const kicker = document.createElement('span');
-        kicker.className = 'page-h1-kicker';
-        kicker.textContent = section && page ? `${section} · ${page}` : (page || section);
-        host.prepend(kicker);
-      }
       h1.classList.add('page-h1');
     }
   }
@@ -158,6 +155,7 @@ function decorateHeadings(routeName) {
     span.dataset.deco = '1';
     span.insertAdjacentHTML('afterbegin', '<span class="desk-group-glyph" aria-hidden="true"></span>');
   });
+  applyLayoutSystem(document.querySelector('#content'), routeName);
 }
 /* 首页简报、选手池等模块的 H1 在 render() 之后异步挂载；监听 #content，
    标题一出现就补图标。切页先断开旧观察器，避免累积监听。 */
@@ -434,6 +432,8 @@ function current() {
     shots: 'ingest', videos: 'ingest', replays: 'ingest', review: 'ingest', imported: 'ingest',
     /* 2026-11-22：英雄组合页已下线，旧链接回到英雄榜。 */
     /* 2026-11-22：比赛与训练计划已并入赛事页（比赛=赛事同一份数据，排期/看板改为赛事页区块）。 */
+    /* 交手记录页已下线，旧链接回到战队分析。 */
+    teamtraining: 'teams',
     plan: 'competitions', combos: 'heroes' };
   /* BP 内容已整体重建为单页：#bp/team、#bp/counter 与旧 #teambp、#bpcounter
      一律回到 #bp，不再保留子页。 */
@@ -587,7 +587,7 @@ function applyGate() {
     link.toggleAttribute('data-needs-competition', needsCompetition);
     link.title = needsCompetition ? '先选择赛事，再进入' + link.textContent.trim() : '';
   });
-  const activeNav = current().name;
+  const activeNav = sectionFor(current().name);
   app.querySelectorAll('[data-nav]').forEach((link) => {
     const state = unlockState.loaded ? unlockState.routes[link.dataset.nav] : null;
     link.toggleAttribute('data-data-locked', Boolean(state && state.unlocked === false));
@@ -602,11 +602,13 @@ function applyGate() {
   }
   refreshCompetitionContext();
 }
-document.addEventListener('route:repainted', () => injectEventChip(current()));
-document.addEventListener('competition:selected', () => {
+document.addEventListener('competition:selected', (event) => {
   competitionNameCache = '';
   applyGate();
   refreshCompetitionContext(true);
+  /* 数据源展示页切换赛事时自己重新取数；这里再做一次 load(true) 会把整个外壳重画，
+     刚选择的赛事和实体筛选都丢掉。本页发出的事件只同步门控，不整页重载。 */
+  if (event?.detail?.source === 'sources') return;
   if (hasCurrentCompetition() && requestedPage && current().name === 'competitions') {
     location.hash = requestedPage;
     requestedPage = '';
@@ -643,7 +645,6 @@ function shell() {
   <dialog id="ui-command" class="ui-command" aria-label="搜索页面与功能" closedby="any"><div class="ui-command-head">${icon('search')}<input type="search" class="ui-command-input" role="combobox" aria-autocomplete="list" aria-controls="ui-command-results" aria-expanded="true" aria-label="搜索页面与功能" placeholder="搜索页面与功能…" autocomplete="off" autofocus><button type="button" class="head-button" data-ui-close aria-label="关闭搜索">${icon('close')}</button></div><div id="ui-command-results" class="ui-command-results" role="listbox" aria-label="搜索结果" data-command-results></div><div class="ui-command-foot"><span>↑ ↓ 选择 · Enter 打开 · Esc 关闭</span><span data-command-count></span></div></dialog>
   <div class="demo-banner" hidden><strong>演示模式</strong> 所有比赛、选手与分析均为虚构数据，仅供体验。<button data-action="demo">${glyph('arrow-up', { size: 18 })} 返回真实数据</button></div>
   <div class="secondary-wrap"><nav class="secondary-nav" aria-label="分类导航"></nav><label class="desk-page-select"><span>板块页面</span><select aria-label="切换板块页面"></select></label></div>
-  <div class="desk-event-chip" id="desk-event-chip" hidden></div>
   <p class="desk-handoff" role="status" hidden></p>
   <main id="content" tabindex="-1"></main>
   <footer class="footer"><span>赛训数据</span><span class="footer-actions"><a href="#docs?chapter=about" class="footer-about">关于作者与项目来源</a><button type="button" class="footer-update" data-action="check-update">${glyph('refresh', { size: 18 })} 检查更新</button></span><span>英雄资料来自王者荣耀官方，相关权利归原权利人。</span></footer>
@@ -1865,7 +1866,7 @@ function matchesPage(value, key) {
   const selected = view.archiveSelected?.size || 0;
   return `<div class="page fixture-page archive-page">${pageIntro('单局分析')}
     ${summary}
-    <section class="section fixture-ledger archive-ledger${view.archiveBatch ? ' is-batch' : ''}" aria-label="${hero ? esc(hero) + '的对局' : { training: '训练赛档案', formal: '正式比赛档案', all: '全部对局档案' }[mf.type || 'training']}">
+    <div class="archive-controls" aria-label="筛选与排序">
       <div class="mf-toolbar archive-toolbar">
         <label class="search mf-search">${icon('search')}<input type="search" name="search" value="${esc(view.search || '')}" placeholder="搜对手 / 英雄 / 标签 / 备注" aria-label="搜索对局"></label>
         ${matchFilterBar(value.matches.length, rows.length)}
@@ -1877,6 +1878,8 @@ function matchesPage(value, key) {
           ${ARCHIVE_SORTS.map((item) => `<button type="button" class="archive-sort-btn${archiveSortKey() === item.key ? ' is-on' : ''}" data-archive-sort="${item.key}" aria-pressed="${archiveSortKey() === item.key}" title="${item.hint}">${item.label}</button>`).join('')}
         </div>
       </div>
+    </div>
+    <section class="section fixture-ledger archive-ledger${view.archiveBatch ? ' is-batch' : ''}" aria-label="${hero ? esc(hero) + '的对局' : { training: '训练赛档案', formal: '正式比赛档案', all: '全部对局档案' }[mf.type || 'training']}">
       <div class="archive-columns" aria-hidden="true"><span>日期 / 场次</span><span>对手</span><span>结果</span><span>比分</span><span>时长</span><span>双方阵容</span><span>标签与操作</span></div>
       <p class="visually-hidden" role="status" data-archive-sort-status></p>
       <div class="archive-bulkbar" data-archive-bulkbar${view.archiveBatch ? '' : ' hidden'}>
@@ -2336,16 +2339,18 @@ function matchPage(m) {
     ? `10 分钟${gapText(gapAt10).replace(/(\d[\d,]*)/, '<b>$1</b>')}，终局${gapText(finalDiff).replace(/(\d[\d,]*)/, '<b>$1</b>')}`
     : esc(`本队${heroWhen}以 ${plainScore} ${outcome}`);
   const heroFact = hasGap
-    ? `本队${heroWhen}以 ${plainScore} ${outcome} · 10 分钟差取 600 秒最近采样，终局差取末次采样；均非因果`
+    ? `本队${heroWhen}以 ${plainScore} ${outcome} · 10 分钟差取 600 秒最近采样，终局差取末次采样`
     : `回放记录 ${events.length} 条事件`;
   const winSide = m.result === 'win' ? 'own' : m.result === 'loss' ? 'rival' : '';
   /* 比赛脉搏放进本局结论（2026-11-14）：结论卡内直接给整局经济差曲线与资源事件标记，
      总量条紧随其后。回放事件是异步到达的，#match-verdict 会被整块替换（见 load()）。 */
   /* 脉搏：保留前端真实数据 SVG + 悬停交互，套设计稿 readout / legend 骨架 */
   const pulseBlock = `<div class="dv-pulse" id="match-pulse">
-      <span class="dv-kicker">比赛脉搏</span>
-      ${series.length ? mods.deep.pulse(series, events.map((e) => ({ ...e, label: eventLabel(e) })), m.duration, { own, ownName: metadata.teamName || '本队', foeName: m.opponent || '对手' }) : '<div class="md-ov-empty">阵营未知，无法展示本队视角的经济差。</div>'}
-      <div class="dv-legend"><span><i class="own"></i>本队</span><span><i class="foe"></i>对手</span><span><i class="dia"></i>龙</span><span><i class="buff"></i>BUFF</span><span><i class="sq"></i>防御塔</span><span><i class="sq"></i>水晶</span></div>
+      <div class="section-heading md-section-heading"><div><h2>比赛脉搏${evTag('desc')}</h2></div></div>
+      <div class="md-section-body">
+        ${series.length ? mods.deep.pulse(series, events.map((e) => ({ ...e, label: eventLabel(e) })), m.duration, { own, ownName: metadata.teamName || '本队', foeName: m.opponent || '对手' }) : '<div class="md-ov-empty">阵营未知，无法展示本队视角的经济差。</div>'}
+        <div class="dv-legend"><span><i class="own"></i>本队</span><span><i class="foe"></i>对手</span><span><i class="dia"></i>龙</span><span><i class="buff"></i>BUFF</span><span><i class="sq"></i>防御塔</span><span><i class="sq"></i>水晶</span></div>
+      </div>
     </div>`;
   /* ── 新首屏（2026-11-22 图三版式）────────────────────────────────────
      比分头 → 镜像 Pick/Ban → 经济/资源 → 五路对位表 → 比赛脉搏。
@@ -2495,8 +2500,8 @@ function matchPage(m) {
     </div>`;
   };
   const mdTotals = (m.players || []).length ? `<section class="section md-totals-card" id="match-totals">
-    <div class="md-totals-head"><b>总量</b><span>双方十人合计</span></div>
-    <div class="md-totals-grid">
+    <div class="section-heading md-section-heading"><div><h2>总量${evTag('desc')}</h2></div><span>双方十人合计</span></div>
+    <div class="md-section-body md-totals-grid">
       ${mdTotalMetric('金币', ownAgg.gold, foeAgg.gold)}
       ${mdTotalMetric('击杀', ownAgg.kills, foeAgg.kills)}
       ${mdTotalMetric('输出', ownAgg.damage, foeAgg.damage)}
@@ -2504,15 +2509,17 @@ function matchPage(m) {
     </div>
   </section>` : '';
   const mdHero = `<section class="md-hero ms-summary" id="match-verdict">
-    <div class="ms-top"><div class="ms-top-left"><span class="dv-kicker">本局结论</span><span class="dv-tag">${evTag('desc') ? '本局描述' : '单局复盘'}</span></div><span class="ms-mode">${esc([m.mode || '训练赛', m.session].filter(Boolean).join(' · ') || '排位赛双排')}</span></div>
-    <div class="dv-claim ms-claim"><h1>${claimHtml}</h1><p>${esc(heroFact)}</p></div>
-    <div class="ms-board">
-      <div class="ms-team own"><span class="ms-crest">${msCrest(msName)}</span><div class="ms-team-text"><b>${esc(msName)}</b><em class="ms-badge ${msOwnBadgeCls}">${msOwnBadgeText}</em></div></div>
-      <div class="ms-board-mid"><div class="ms-score"><i class="own">${esc(scoreParts[0] || '—')}</i>${msCross}<i class="foe">${esc(scoreParts[1] || '—')}</i></div><small>比赛时长 ${hasDuration ? time(m.duration) : '—'}</small></div>
-      <div class="ms-team foe"><div class="ms-team-text"><b>${esc(msFoe)}</b><em class="ms-badge ${msFoeBadgeCls}">${msFoeBadgeText}</em></div><span class="ms-crest">${msCrest(msFoe)}</span></div>
+    <div class="ms-top section-heading md-section-heading"><div class="ms-top-left"><div class="md-section-title">本局结论${evTag('desc')}</div></div><span class="ms-mode">${esc([m.mode || '训练赛', m.session].filter(Boolean).join(' · ') || '排位赛双排')}</span></div>
+    <div class="md-section-body ms-summary-body">
+      <div class="ms-board">
+        <div class="ms-team own"><span class="ms-crest">${msCrest(msName)}</span><div class="ms-team-text"><b>${esc(msName)}</b><em class="ms-badge ${msOwnBadgeCls}">${msOwnBadgeText}</em></div></div>
+        <div class="ms-board-mid"><div class="ms-score"><i class="own">${esc(scoreParts[0] || '—')}</i>${msCross}<i class="foe">${esc(scoreParts[1] || '—')}</i></div><small>比赛时长 ${hasDuration ? time(m.duration) : '—'}</small></div>
+        <div class="ms-team foe"><span class="ms-crest">${msCrest(msFoe)}</span><div class="ms-team-text"><b>${esc(msFoe)}</b><em class="ms-badge ${msFoeBadgeCls}">${msFoeBadgeText}</em></div></div>
+      </div>
+      <div class="dv-claim ms-claim"><h1>${claimHtml}</h1><p>${esc(heroFact)}</p></div>
+      ${msDraft}
+      ${msLaneRows ? `<div class="ms-lanes"><div class="ms-lanes-head"><span>金币</span><span>对位</span><span>金币</span></div>${msLaneRows}</div>` : '<div class="ms-lanes-empty">暂无十人面板数据。</div>'}
     </div>
-    ${msDraft}
-    ${msLaneRows ? `<div class="ms-lanes"><div class="ms-lanes-head"><span>金币</span><span>对位</span><span>金币</span></div>${msLaneRows}</div>` : '<div class="ms-lanes-empty">暂无十人面板数据。</div>'}
   </section>`;
   /* 脉搏单独成卡：十人面板紧跟在首屏下面，脉搏再跟在面板后面，不再把结论卡撑到 1400px。 */
   const mdPulse = `<section class="section ms-pulse-card" id="match-pulse-card">${pulseBlock}</section>`;
@@ -2717,12 +2724,11 @@ function matchPage(m) {
       const size = s.mine?.size || s.foe?.size;
       return `<div class="strength"><div class="st-head">强度 <small>近 7 天 · 本路${size ? ` ${fmt(size)} 人` : ''}</small></div>${mine}${foe || '<div class="st-row"><span class="st-name">对方未收录</span></div>'}</div>`;
     };
-    /* 对位胜率块（设计稿 .rate）：有样本给双向条，没样本给「无对位样本」 */
+    /* 对位胜率块：有样本给双向条；没样本只保留原因与使用率，避免重复空态标题。 */
     const rateLine = (lane) => {
       const f = lane.facts;
       if (!f || !f.n) {
         return `<div class="rate"><div class="rate-label">对位胜率</div>
-          <div class="rate-none">无对位样本</div>
           <div class="rate-sub">${esc(laneMissNote(lane))}</div></div>`;
       }
       const own = Math.max(0, Math.min(100, Number(f.wr) || 0));
@@ -2993,8 +2999,8 @@ function matchPage(m) {
   /* 用 section：回放事件异步到达后，资源明细要跟着整块刷新。
      资源/推塔/BUFF 明细紧跟「总量」卡放在复盘大屏，不再塞进「十人数据」页签。 */
   const mdResourceDetail = events.length ? `<section class="section" id="match-resource-detail">
-    <div class="section-heading"><div><h2>资源与推塔</h2><p>龙 / 主宰、防御塔与 BUFF 的逐项明细；总量卡只给双方合计</p></div></div>
-    ${resourceBand}
+    <div class="section-heading md-section-heading"><div><h2>资源与推塔${evTag('desc')}</h2><p>龙 / 主宰、防御塔与 BUFF 的逐项明细；总量卡只给双方合计</p></div></div>
+    <div class="md-section-body">${resourceBand}</div>
   </section>` : '';
 
   /* ── 复盘大屏（2026-11-14 改版）─────────────────────────────────────
@@ -3006,8 +3012,8 @@ function matchPage(m) {
      讲的是同一批组合，上下重复，整块撤掉，只留设计稿那一版。 */
 
   const mdOvMatchup = bpAnalysis.matchup ? `<section class="section md-ov" id="match-ov-matchup">
-      <div class="section-heading"><div><h2>对位压制${evTag('interval')}</h2><p>巅峰千强同分路对位（源站累积样本）：基准取最近 8 周周中位数，低登场率英雄向 50% 收缩；n≥50 收录，50–199 或低登场率只作初步观察，n≥200 且方向稳定才判优势/劣势</p></div></div>
-      <div class="md-ov-pad">${bpAnalysis.matchup}</div>
+      <div class="section-heading md-section-heading"><div><h2>对位压制${evTag('interval')}</h2><p>巅峰千强同分路对位（源站累积样本）：基准取最近 8 周周中位数，低登场率英雄向 50% 收缩；n≥50 收录，50–199 或低登场率只作初步观察，n≥200 且方向稳定才判优势/劣势</p></div></div>
+      <div class="md-ov-pad md-section-body">${bpAnalysis.matchup}</div>
     </section>` : '';
   /* 克制关系：只认赛训规则中心「克制关系 → 英雄克制英雄」里维护过的有向关系。
      规则中心没维护的对位不猜，也不拿 KPL / 营地数据兜底。 */
@@ -3065,8 +3071,8 @@ function matchPage(m) {
     </div>`;
   })();
   const mdOvCounters = `<section class="section md-ov" id="match-ov-counters">
-      <div class="section-heading"><div><h2>克制关系${evTag('desc')}</h2><p>只列赛训规则中心「克制关系」里维护过的英雄对位；规则中心没维护就不显示，不拿 KPL / 营地数据兜底</p></div></div>
-      <div class="md-ov-pad">${ovCounters}</div>
+      <div class="section-heading md-section-heading"><div><h2>克制关系${evTag('desc')}</h2><p>只列赛训规则中心「克制关系」里维护过的英雄对位；规则中心没维护就不显示，不拿 KPL / 营地数据兜底</p></div></div>
+      <div class="md-ov-pad md-section-body">${ovCounters}</div>
     </section>`;
 
   /* ── 组合得失（2026-11-17）──────────────────────────────────────────
@@ -3176,8 +3182,8 @@ function matchPage(m) {
     </div>`;
   })();
   const mdOvBroken = `<section class="section md-ov" id="match-ov-broken">
-      <div class="section-heading"><div><h2>组合得失${evTag('desc')}</h2><p>候选只认赛训组组合池（双人 / 三人）里保存过的组合；池子外的历史双人组、KPL 组合都不算。阵容里凑齐就是拿到（亮色），只差一格且那格被对面 ban 走或抢走就是被拆（那格灰掉并划斜杠）</p></div></div>
-      <div class="md-ov-pad">${mdBroken}</div>
+      <div class="section-heading md-section-heading"><div><h2>组合得失${evTag('desc')}</h2><p>候选只认赛训组组合池（双人 / 三人）里保存过的组合；池子外的历史双人组、KPL 组合都不算。阵容里凑齐就是拿到（亮色），只差一格且那格被对面 ban 走或抢走就是被拆（那格灰掉并划斜杠）</p></div></div>
+      <div class="md-ov-pad md-section-body">${mdBroken}</div>
     </section>`;
   const mdCohesion = (() => {
     const head = `<div class="section-heading"><div><h2>中野辅集结与 BUFF${evTag('desc')}</h2></div></div>`;
@@ -3263,6 +3269,21 @@ function matchPage(m) {
     };
     const ownTargetText = targetText(ownStats);
     const foeTargetText = targetText(foeStats);
+    const cutConclusion = (() => {
+      const parts = [];
+      if (cutTotal || foeCutTotal) {
+        parts.push(`本局切 C 我方 ${cutTotal} 次、对方 ${foeCutTotal} 次`);
+        if (ownTargetText || foeTargetText) {
+          parts.push(`我方目标${ownTargetText || '未形成'}，对方目标${foeTargetText || '未形成'}`);
+        }
+      } else {
+        parts.push('本局双方均未形成切 C');
+      }
+      if (firstTotal) {
+        parts.push(`我方拿到 ${firstTotal} 次首杀${firstRate === null ? '' : `，占己方击杀 ${firstRate}%`}`);
+      }
+      return `${parts.join('；')}。`;
+    })();
 
     /* 团战首杀 / 击杀账：fights 缺失时只报靠击杀能算的部分，不编团战结果。 */
     const ownSide = own === 'red' ? 'red' : 'blue';
@@ -3324,6 +3345,7 @@ function matchPage(m) {
       <div class="md-cut-stat-sub">${sub}</div>
     </div>`;
     return `<section class="section" id="match-kills"><div class="section-heading"><div><h2>切C与首杀${evTag('desc')}</h2></div></div>
+      <p class="md-cut-conclusion">${cutConclusion}</p>
       <div class="md-cut-block">
         <div class="md-cut-sec-head"><h2>切 C</h2>
           <span class="md-cut-total">本队共 <b>${cutTotal}</b> 次${ownTargetText ? ` · 目标 ${ownTargetText}` : ''}</span></div>
@@ -3350,8 +3372,8 @@ function matchPage(m) {
     </section>`;
   })();
   /* 事件时间轴（2026-11-19）：资源与推塔水晶两条横向时间轴，悬停看参与者 */
-  const mdEventTimeline = `<section class="section" id="match-event-timeline"><div class="section-heading"><div><h2>事件时间轴${evTag('desc')}</h2></div></div>
-    ${m.replay?.events?.length ? mods.deep.timeline(m.replay.events.map((e) => ({ ...e, label: eventLabel(e) })), own, m.duration, m.players) : '<div class="empty">这一局没有回放事件。</div>'}
+  const mdEventTimeline = `<section class="section" id="match-event-timeline"><div class="section-heading md-section-heading"><div><h2>事件时间轴${evTag('desc')}</h2></div></div>
+    <div class="md-section-body">${m.replay?.events?.length ? mods.deep.timeline(m.replay.events.map((e) => ({ ...e, label: eventLabel(e) })), own, m.duration, m.players) : '<div class="empty">这一局没有回放事件。</div>'}</div>
   </section>`;
   /* 「阵线」（五人平均推进进度）2026-11-14 按赛训组反馈撤掉：
      把五个人压成一个百分比，教练看不出该点谁、该改哪一路；同页的
@@ -3429,7 +3451,7 @@ const OWN_MODULE_ROUTES = new Set(['overview', 'team-profile', 'bp', 'match', 'c
 async function ensureModules(name) {
   const jobs = [];
   if (!OWN_MODULE_ROUTES.has(name) && !mods.features) {
-    jobs.push(importOnce('./features.js?v=20261128ui5').then(({ createFeatures }) => {
+    jobs.push(importOnce('./features.js?v=20261130fixes1').then(({ createFeatures }) => {
       mods.features = createFeatures({ esc, fmt, pct, diff, time, portrait, route, table,
         pageIntro, icon, microChart, gameAnchorBar, reload: () => load(true),
         currentQuery: () => query(), teamName: () => metadata.teamName || '' });
@@ -3442,7 +3464,7 @@ async function ensureModules(name) {
   }
   if (name === 'overview' && !mods.brief) {
     /* 首页简报：模块自己请求 /api/briefing，外壳只给挂载点、筛选与跳转动作。 */
-    jobs.push(importOnce('./period-brief.js?v=20261128ui5').then(({ createPeriodBrief }) => {
+    jobs.push(importOnce('./period-brief.js?v=20261129avatars1').then(({ createPeriodBrief }) => {
       mods.brief = createPeriodBrief({
         esc, fmt, icon, API_BASE, portrait,
         getFilters: () => filters,
@@ -3466,25 +3488,25 @@ async function ensureModules(name) {
     }));
   }
   if (name === 'match' && !mods.deep) {
-    jobs.push(importOnce('./match-deep.js?v=20261127csmin1').then(({ createMatchDeep }) => {
+    jobs.push(importOnce('./match-deep.js?v=20261129metrics2').then(({ createMatchDeep }) => {
       mods.deep = createMatchDeep({ esc, fmt, pct, diff, time, portrait,
         phases: phaseWindows, gpmOf, goldGrade, fieldGrade, subjectOf });
       mods.deep.bindPanel(document);
     }));
   }
   if (name === 'cross' && !mods.crossPage) {
-    jobs.push(importOnce('./cross-page.js?v=20261128ui5').then(({ createCrossPage }) => {
+    jobs.push(importOnce('./cross-page.js?v=20261128pairgrid2').then(({ createCrossPage }) => {
       mods.crossPage = createCrossPage({ esc, fmt, pct, diff, time, portrait });
     }));
   }
   if (name === 'biggame' && !mods.bigGamePage) {
-    jobs.push(importOnce('./biggame-page.js?v=20261128ui5').then(({ createBigGamePage }) => {
+    jobs.push(importOnce('./biggame-page.js?v=20261128frame7').then(({ createBigGamePage }) => {
       /* 大场页的英雄池交叉要按双方战队分区：本队名从这里取，对手名在详情数据里。 */
       mods.bigGamePage = createBigGamePage({ esc, fmt, pct, diff, time, portrait, teamName: () => metadata.teamName || '' });
     }));
   }
   if (name === 'matching' && !mods.matching) {
-    jobs.push(importOnce('./matching-page.js?v=20261128ui5').then(({ createMatchingPage }) => {
+    jobs.push(importOnce('./matching-page.js?v=20261130fixes1').then(({ createMatchingPage }) => {
       mods.matching = createMatchingPage({ esc, API_BASE, icon,
         refresh: () => load(true) });
     }));
@@ -3505,12 +3527,12 @@ async function ensureModules(name) {
     }));
   }
   if (name === 'grade-rules' && !mods.gradeRules) {
-    jobs.push(importOnce('./grade-rules.js?v=20261128ui5').then(({ createGradeRulesPage }) => {
+    jobs.push(importOnce('./grade-rules.js?v=20261128rule1').then(({ createGradeRulesPage }) => {
       mods.gradeRules = createGradeRulesPage({ esc, API_BASE, icon, notify: comboNotify });
     }));
   }
   if (name === 'competitions' && !mods.competitions) {
-    jobs.push(importOnce('./competitions.js?v=20261128ui5').then(({ createCompetitionsPage }) => {
+    jobs.push(importOnce('./competitions.js?v=20261128frame8').then(({ createCompetitionsPage }) => {
       mods.competitions = createCompetitionsPage({ esc, API_BASE, icon, notify: comboNotify });
     }));
   }
@@ -3524,7 +3546,7 @@ async function ensureModules(name) {
      三套档案 / 指标观察 / 规则中心 / 正式录入 / 赛后笔记；全部自取数，
      外壳只给挂载点。CSS 统一在 index.html 内 kpl-gold.css 之后加载。 */
   if ((name === 'profiles' || name === 'team-profile') && (!mods.profiles || !mods.teamProfiles)) {
-    jobs.push(importOnce('./profiles.js').then(({ createProfilesPage }) => {
+    jobs.push(importOnce('./profiles.js?v=20261128frame7').then(({ createProfilesPage }) => {
       const ctx = { esc, icon, notify: comboNotify, API_BASE };
       if (!mods.profiles) mods.profiles = createProfilesPage(ctx);
       /* 本队页里的档案用嵌入骨架：不再重复整页标题与返回链接。 */
@@ -3532,12 +3554,12 @@ async function ensureModules(name) {
     }));
   }
   if (name === 'metrics-observe' && !mods.metricsObserve) {
-    jobs.push(importOnce('./metrics-observe.js?v=20261128ui5').then(({ createMetricsObservePage }) => {
+    jobs.push(importOnce('./metrics-observe.js?v=20261130fixes1').then(({ createMetricsObservePage }) => {
       mods.metricsObserve = createMetricsObservePage({ esc, API_BASE, notify: comboNotify });
     }));
   }
   if (name === 'rules' && !mods.rulesCenter) {
-    jobs.push(importOnce('./rules-center.js?v=20261128ui5').then(({ createRulesCenter }) => {
+    jobs.push(importOnce('./rules-center.js?v=20261128toolbar3').then(({ createRulesCenter }) => {
       mods.rulesCenter = createRulesCenter({ esc, API_BASE, icon, notify: comboNotify,
         portrait, getMetadata: () => metadata });
       // 规则中心保存英雄标签后，同一次 SPA 会话也刷新 metadata（combo / 分路筛选 / 评级兜底）。
@@ -3567,7 +3589,7 @@ async function ensureModules(name) {
   }
   /* 数据源展示：赛事范围内的后端数据图谱（只读），自取数。 */
   if (name === 'sources' && !mods.dataSource) {
-    jobs.push(importOnce('./datasource-page.js?v=20261128ui5').then(({ createDataSourcePage }) => {
+    jobs.push(importOnce('./datasource-page.js?v=20261130fixes1').then(({ createDataSourcePage }) => {
       mods.dataSource = createDataSourcePage({ esc, API_BASE, icon, notify: comboNotify });
     }));
   }
@@ -3679,33 +3701,6 @@ function renderUnlockCard(state) {
   </section>`;
 }
 
-/* 赛事域：跨局 / BP 工作台等分析页头部统一注入当前赛事 chip。 */
-const CHIP_ROUTES = new Set(['cross', 'bp', 'biggame', 'matches', 'teams', 'players', 'heroes']);
-function injectEventChip(r) {
-  const strip = document.getElementById('desk-event-chip');
-  if (!strip) return;
-  if (!CHIP_ROUTES.has(r.name)) { strip.hidden = true; return; }
-  let id = '', name = '';
-  try {
-    id = localStorage.getItem(COMPETITION_KEY) || '';
-    name = localStorage.getItem(COMPETITION_KEY + '-name') || '';
-  } catch {}
-  if (!id) {
-    if (!strip.hidden) strip.hidden = true;
-    return;
-  }
-  const text = `当前赛事 · ${name || id}`;
-  /* route:repainted 在详情页很频繁；内容没变就别整块重建节点，避免闪烁。 */
-  if (!strip.hidden && strip.textContent === text) return;
-  strip.hidden = false;
-  strip.textContent = '';
-  const dot = document.createElement('span');
-  dot.className = 'desk-event-chip-dot';
-  const label = document.createElement('span');
-  label.textContent = text;
-  strip.append(dot, label);
-}
-
 function render(r = current()) {
   lastRouteName = r.name;
   workbenchUI?.updateRoute(r);
@@ -3723,13 +3718,17 @@ function render(r = current()) {
       'profiles', 'metricsObserve', 'rulesCenter', 'snapshotCenter', 'dataSource',
       'sourceHealth']) mods[key]?.dispose?.();
     document.querySelector('#content').innerHTML = renderUnlockCard(unlockState.routes[r.name]);
-    injectEventChip(r);
     decorateHeadings(r.name);
+    /* 门控页同样要刷新全局状态：否则从已解锁页进来时，导航灰化、收件箱
+       与初始化清单会停在上一页的样子。模块释放已在上面做完，这里只补齐
+       三个每次换页都会跑的收尾动作。 */
+    applyGate();
+    refreshInbox();
+    checklist.afterRender();
     return;
   }
   document.querySelector('#content').innerHTML = mods.features?.has(r.name)
     ? mods.features.render(r.name, data, r.key) : renderers[r.name](data, r.key);
-  injectEventChip(r);
   decorateHeadings(r.name);
   refreshUnlocks(r);
   mods.features?.afterRender();
@@ -3878,7 +3877,7 @@ async function load(fresh = false) {
   /* 先把这一页需要的页面模块按需取回来（首次访问该页会有一个 import 请求，
      之后都走缓存）。取不到时继续渲染骨架，不把整页拖死。 */
   try {
-    await ensureModules(r.name);
+    await Promise.all([ensureModules(r.name), ensureRouteStyles(r.name)]);
   } catch { /* 模块加载失败按无数据处理，下面的渲染走空态 */ }
   if (stale()) return;
   /* 文档页是静态内容：不拉业务数据，断网也能看说明和错误码。 */
@@ -4013,6 +4012,7 @@ async function load(fresh = false) {
         if (stale()) return;
         metadata = meta;
         updateMode();
+        if (current().name === 'overview') mods.brief?.refreshPortraits();
       }).catch(() => {});
     }
     render(r);
@@ -4589,6 +4589,9 @@ app.addEventListener('click', (event) => {
       }
     });
     detail.hidden = !open;
+    box?.querySelectorAll('[data-md-lane-view]').forEach((view) => {
+      view.hidden = view.closest('[data-ms-lane-detail]')?.hidden !== false || view.dataset.mdLaneView !== lane;
+    });
     msLaneHit.setAttribute('aria-expanded', String(open));
     msLaneHit.innerHTML = open
       ? '收起 <span aria-hidden="true">⌃</span>'
@@ -4978,6 +4981,6 @@ initUpdateBanner({ API_BASE });
 load();
 /* 首屏空闲时预取 features.js：采集/对局等页签首次进入不必等 2–8s 骨架。
    importOnce 会复用同一个 promise，真正进入时不会重复下载或实例化。 */
-const prefetchFeatures = () => { if (!mods.features) importOnce('./features.js?v=20261128ui5'); };
+const prefetchFeatures = () => { if (!mods.features) importOnce('./features.js?v=20261130fixes1'); };
 if ('requestIdleCallback' in window) requestIdleCallback(prefetchFeatures, { timeout: 2500 });
 else setTimeout(prefetchFeatures, 1200);

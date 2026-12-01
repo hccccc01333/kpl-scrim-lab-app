@@ -1807,7 +1807,6 @@ export function createCapture(h) {
     document.title = '采集 | 赛训数据';
     return withPage('采集', '营地同步、截图 OCR、录屏与回放统一入口。',
       `<div class="cap-page capv-page capv-page--aligned">
-        <div class="capv-context" aria-label="当前位置"><span>采集</span><i aria-hidden="true">/</i><b>${esc(tabs.find(([key]) => key === tab)?.[1] || '营地同步')}</b></div>
         ${notice}
         ${tabBar}
         ${panels[tab] || panels.camp}

@@ -91,6 +91,49 @@
   .bgv-pool-scope { inline-size: 100%; }
   .bgv-pool-scope > button { flex: 1 1 auto; min-inline-size: 0; padding-inline: 6px; }
 }
+
+/* 英雄池视角切换：一条安静的三段控件。
+   旧实现用裸 button，被 uplift 的 44px 药丸和浏览器描边撑成三个凸起，
+   与外层轨道边框叠在一起。这里收成平面轨道 + 实底选中，不叠第二层描边。 */
+#app #content .bgv-pool-head-tools { gap: 8px 14px; }
+#app #content .bgv-pool-scope {
+  flex: none; flex-wrap: nowrap; gap: 2px;
+  min-block-size: 0; padding: 3px;
+  border: 0 !important; border-radius: 9px !important;
+  background: var(--soft) !important;
+  box-shadow: none !important;
+}
+#app #content .bgv-pool-scope > button {
+  min-block-size: 30px !important; block-size: 30px !important;
+  padding: 0 15px !important;
+  border: 0 !important; border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 12px !important; font-weight: 650 !important;
+  line-height: 1 !important; letter-spacing: 0;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+  transition: background-color .18s ease, color .18s ease;
+}
+#app #content .bgv-pool-scope > button:hover:not([aria-pressed='true']) {
+  background: var(--surface-hover) !important; color: var(--text) !important;
+}
+#app #content .bgv-pool-scope > button[aria-pressed='true'] {
+  background: var(--accent) !important; color: var(--paper) !important;
+  font-weight: 700 !important;
+}
+#app #content .bgv-pool-head-tools .xw-sec-meta {
+  color: var(--quiet); font-size: 12px; font-weight: 500; white-space: nowrap;
+}
+#app #content .bgv-pool-head-tools .xw-sec-meta::before {
+  content: ''; display: inline-block;
+  inline-size: 1px; block-size: 12px; margin-inline-end: 12px;
+  background: var(--line-strong); vertical-align: -2px;
+}
+@media (max-width: 640px) {
+  #app #content .bgv-pool-head-tools .xw-sec-meta::before { display: none; }
+  #app #content .bgv-pool-scope > button { padding-inline: 8px !important; }
+}
 .bgv-board-scroll {
   --bgv-w-metric: 168px; --bgv-w-series: 104px; --bgv-w-compare: 116px;
   overflow: auto; max-inline-size: 100%; max-block-size: min(560px, 72vh);
@@ -188,3 +231,31 @@
   .bgv-mini-strip .bgv-spark { block-size: 14px; }
   .bgv-evidence-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* 大场报告的目录项：uplift.css 把全站按钮强制居中并塞了 18px 内边距，
+   目录里「数字 / 图标 / 标题」两列就被标签宽度顶得左右错开。这里恢复
+   大场目录自己的固定列宽与左对齐，四项在同一竖线上对齐。 */
+#app #content .rpt-nav .rpt-nav-item {
+  grid-template-columns: 24px minmax(0, 1fr) !important;
+  justify-content: stretch !important;
+  justify-items: start !important;
+  padding-inline: 11px !important;
+  text-align: start !important;
+}
+
+/* 逐局 BP 折叠卡：platinum-ds.css 的全局 `›` 未分层，压住 biggame.css
+   （layer celadon）里自绘的 border 箭头，出现字符 + 边框叠成的歪箭头。
+   未分层后置覆盖，只保留一套旋转箭头，和局次标题垂直居中对齐。 */
+#content details.bgv-bp-card > summary::before {
+  content: '' !important;
+  display: inline-block !important;
+  flex: none !important;
+  inline-size: 8px !important;
+  block-size: 8px !important;
+  transform: none !important;
+  rotate: -45deg !important;
+  transition: rotate .15s !important;
+  border-inline-end: 2px solid var(--quiet) !important;
+  border-block-end: 2px solid var(--quiet) !important;
+}
+#content details.bgv-bp-card[open] > summary::before { rotate: 45deg !important; }

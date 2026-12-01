@@ -8,7 +8,7 @@
 export const featureSections = {
   ingest: [['ingest','营地同步']],
   matches: [['matches','单局分析'], ['featured','重点关注']],
-  teams: [['teams','战队分析'], ['teamtraining','交手记录']],
+  teams: [['teams','战队分析']],
   players: [['playerarchive','选手分析'], ['playercompare','选手对比'], ['metrics-observe','指标观察']],
   heroes: [['heroes','英雄榜'], ['herocompare','英雄对比'], ['teamheroes','本队英雄详情'], ['lanemetrics','分路英雄指标'], ['comboperf','英雄组合表现']],
   bp: [['bp','BP 概览'], ['coach','教练档案']],

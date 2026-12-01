@@ -1,0 +1,319 @@
+/* 蓝 · 红 · 白 / 赛训工作台
+ * 品牌兼容和对抗组件表现层，排在 ui-system.css 后。变量只在 ui-tokens.css 定义，
+ * 不改内容或业务状态。历史 ds / bps 等变量在下面接入同一套语义变量。
+ * !important 仅用于接管旧视觉层已经锁定的属性；新组件直接使用这些变量。
+ */
+/* 旧页面在局部容器重新定义变量，必须在同一个容器接入，继承无法覆盖。 */
+:root :is(.masthead, .secondary-wrap, .secondary-nav, .bgx-page, .bps,
+  .tb-page, .tb-hero, .md-page, .footer, .design-bp, .design-cards, .design-verdict) {
+  --text: var(--brand-ink) !important;
+  --muted: var(--brand-muted) !important;
+  --quiet: var(--brand-quiet) !important;
+  --accent: var(--brand-blue) !important;
+  --accent-hover: var(--brand-blue-hover) !important;
+  --accent-ink: var(--brand-blue) !important;
+  --soft: var(--brand-blue-soft) !important;
+  --warning: #8a5a16 !important;
+  --warning-soft: #fff5df !important;
+}
+:root, :root :is(.bps, .bps-hero, .bps-sticky, .bps-jump) {
+  --bps-ink: var(--brand-ink) !important;
+  --bps-ink-2: #454b56 !important;
+  --bps-ink-3: var(--brand-muted) !important;
+  --bps-text: var(--brand-ink) !important;
+  --bps-muted: var(--brand-muted) !important;
+  --bps-quiet: var(--brand-quiet) !important;
+  --bps-accent: var(--brand-blue) !important;
+  --bps-accent-2: var(--brand-blue-hover) !important;
+  --bps-line: var(--brand-line) !important;
+  --bps-line-soft: var(--brand-surface) !important;
+  --bps-wash: var(--brand-blue-soft) !important;
+  --bps-wash-2: var(--brand-surface) !important;
+  --bps-blue: var(--brand-blue);
+  --bps-red: var(--brand-red);
+  --bps-red-soft: var(--brand-red-soft);
+}
+:root, :root :is(.tb-page, .tb-hero) {
+  --tb-ink-text: var(--brand-ink) !important;
+  --tb-ink-muted: var(--brand-muted) !important;
+  --tb-ink-line: var(--brand-line) !important;
+}
+#app #content [data-pl-page="solo"] {
+  --pd-ink: var(--brand-ink);
+  --pd-muted: var(--brand-muted);
+  --pd-line: var(--brand-line);
+  --pd-accent: var(--brand-blue);
+  --pd-accent-hover: var(--brand-blue-hover);
+  --pd-accent-soft: var(--brand-blue-soft);
+}
+
+/* 对抗色成对使用：沿用页面已有的阵营 / A、B 对应关系和文字标签。 */
+#app #content .md-page {
+  --md-gold: var(--brand-blue);
+  --md-teal: var(--brand-red);
+  --md-own-ink: var(--brand-blue);
+  --md-enemy-ink: var(--brand-red);
+  --md-own-soft: var(--brand-blue-soft);
+  --md-enemy-soft: var(--brand-red-soft);
+}
+#app #content .pc-page {
+  --pca: var(--brand-blue);
+  --pca-soft: var(--brand-blue-soft);
+  --pcb: var(--brand-red);
+  --pcb-soft: var(--brand-red-soft);
+}
+#app #content .bgv-bp-side-badge.is-blue { color: var(--brand-blue); background: var(--brand-blue-soft); border-color: var(--brand-blue-line); }
+#app #content .bgv-bp-side-badge.is-red { color: var(--brand-red); background: var(--brand-red-soft); border-color: #efbdc4; }
+#app #content :is(.bgv-bp-side-badge, .bgv-bp-draft-legend) .is-blue i,
+#app #content .bgv-bp-side-badge.is-blue i { background: var(--brand-blue); }
+#app #content :is(.bgv-bp-side-badge, .bgv-bp-draft-legend) .is-red i,
+#app #content .bgv-bp-side-badge.is-red i { background: var(--brand-red); }
+
+/* 白色为主体，正文与常规导航为墨色。蓝红成对标识对抗与必要状态。 */
+html, body, #app > #content { background: var(--brand-canvas) !important; }
+body { font-family: var(--font); font-size: var(--fs-body); line-height: 1.6; }
+::selection { background: #cdddff; color: #123b83; }
+#app > .desk-bar {
+  background: var(--brand-paper) !important;
+  box-shadow: 0 2px 10px rgb(24 44 75 / 3%) !important;
+}
+.desk-rail, .desk-drawer { scrollbar-color: #c1c5ce transparent; }
+.desk-brand { color: var(--brand-ink) !important; font-weight: 700 !important; }
+.desk-brand img { border-radius: var(--r-sm) !important; }
+.desk-group > span { font-size: .75rem !important; letter-spacing: .02em !important; }
+.desk-group > span .desk-group-glyph { background: #b0b5bf; }
+.desk-links .desk-group a, .desk-tools > :is(a, button) {
+  min-block-size: 40px !important;
+  font-size: var(--fs-2) !important;
+  border-radius: var(--r-sm) !important;
+  transition: background-color .16s ease, color .16s ease;
+}
+.desk-links .desk-group a[aria-current] {
+  background: var(--brand-surface) !important;
+  color: var(--brand-ink) !important;
+  box-shadow: none !important;
+}
+.desk-links .desk-group a[aria-current] svg { color: var(--brand-blue) !important; }
+.desk-links .desk-group a[aria-current]:hover { background: #eceef2 !important; }
+.desk-rail :is(a, button):focus-visible,
+.desk-drawer :is(a, button):focus-visible { outline-color: var(--brand-blue) !important; }
+.desk-search { background: var(--brand-paper) !important; border-color: var(--brand-line) !important; }
+.desk-search:hover { border-color: var(--brand-blue) !important; color: var(--brand-blue) !important; }
+.desk-drawer::backdrop { background: rgb(18 38 73 / 32%) !important; }
+.inbox-badge { background: var(--brand-red) !important; }
+/* 普通 UI 图标跟随中性文字；主操作和对抗标记再使用明确的语义色。 */
+#app .ui-glyph { filter: brightness(0) saturate(100%) invert(38%) sepia(7%) saturate(544%) hue-rotate(181deg) brightness(95%) contrast(88%); }
+#app :is(.primary, .desk-primary, .ds-btn-primary) .ui-glyph { filter: brightness(0) invert(1); }
+#app :is(.is-danger, .danger) .ui-glyph { filter: brightness(0) saturate(100%) invert(27%) sepia(75%) saturate(1909%) hue-rotate(330deg) brightness(86%) contrast(92%); }
+#app .arch-page .arch-btn.is-primary .ui-glyph { filter: brightness(0) invert(1); }
+#app .ui-plus { background: currentColor; }
+#app .secondary-nav a[aria-current] {
+  color: var(--brand-blue) !important;
+  border-block-end-color: var(--brand-blue) !important;
+  font-weight: 700;
+}
+
+/* 字体与阅读节奏：中文控件不混用宋体，数字保持等宽。报告只沿用颜色。 */
+#app #content { color: var(--brand-ink); font-size: var(--fs-body); }
+#app #content :is(h1, h2, h3, h4, h5, h6):not(.report-sheet--weekly *) {
+  font-family: var(--font) !important;
+  text-box: normal !important;
+  background-image: none !important;
+}
+#app #content .page-h1 { font-weight: 700 !important; letter-spacing: -.025em !important; }
+#app #content :is(.page-intro p, .section-heading p, .pbr-title-meta) { font-size: var(--fs-1) !important; line-height: 1.7 !important; }
+#app #content small:not(.report-sheet--weekly *, .report-page *) { font-size: var(--fs-1); }
+#app #content :is(.section-heading, .pbr-section-title) { margin-block-end: var(--sp-4); }
+#app #content :is(.num, .numeric, .mo-value, .pbr-value, .archive-score) { font-variant-numeric: tabular-nums; }
+
+/* 控件：40px / 8px / 14px，紧凑表格内的行操作继续沿用局部尺寸。 */
+#app #content :is(.control, .primary, .btn, .ds-btn-primary):not(.report-page *, dialog *) {
+  min-block-size: var(--control-height) !important;
+  padding: 8px 14px !important;
+  border-radius: var(--r-sm) !important;
+  font-family: var(--font);
+  font-size: var(--fs-2) !important;
+  line-height: 1.45 !important;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+#app #content :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"]), select, textarea):not(.report-page *, dialog *) {
+  min-block-size: var(--control-height) !important;
+  border-color: var(--brand-line-strong) !important;
+  border-radius: var(--r-sm) !important;
+  font-family: var(--font);
+  font-size: var(--fs-2) !important;
+}
+#app :is(.control.primary, button.primary, a.primary, .desk-primary, .ds-btn-primary,
+  .arch-btn.is-primary, .arch-btn-primary, .about-link.is-primary) {
+  background: var(--brand-blue) !important;
+  border-color: var(--brand-blue) !important;
+  color: white !important;
+  box-shadow: 0 2px 4px rgb(36 93 206 / 12%) !important;
+}
+#app :is(.control.primary, button.primary, a.primary, .desk-primary, .ds-btn-primary,
+  .arch-btn.is-primary, .arch-btn-primary, .about-link.is-primary):hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--brand-blue-hover) !important;
+  border-color: var(--brand-blue-hover) !important;
+}
+#app #content :is(.control, .btn):hover:not(.primary, :disabled, [aria-disabled="true"]) {
+  background: var(--brand-blue-soft) !important;
+  border-color: var(--brand-blue) !important;
+  color: var(--brand-blue) !important;
+}
+#app #content :is(.control, .primary, .btn):disabled {
+  opacity: .48 !important;
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
+#app #content :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--danger) !important; }
+#app #content :is(button.danger, .control.danger, button.is-danger, [data-danger="true"] button) {
+  background: var(--brand-red-soft) !important;
+  color: var(--brand-red) !important;
+  border-color: var(--brand-red) !important;
+}
+#app #content :is(button.danger, .control.danger, button.is-danger, [data-danger="true"] button):hover:not(:disabled) {
+  background: var(--brand-red) !important;
+  color: white !important;
+}
+#app :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-blue) !important;
+  outline-offset: 3px !important;
+}
+
+/* 面板同一套边界和柔影；不修改分析图形、表格轨道和列表列宽。 */
+#app #content :is(.section, .panel, .card, .tile, .box, .mo-panel, .pf-section,
+  .rp-chart, .tb-workspace, .arch-bar, .bps-panel, .pv-panel, .tb-panel,
+  .ds-section, .help-card, .comp-card, .pbr-card, .archive-ledger,
+  .capv-panel, .bgx-card, .xw-module):not(.ui-page-header, .report-sheet--weekly *) {
+  background-color: var(--brand-paper) !important;
+  border-color: var(--brand-line) !important;
+  border-radius: var(--r-md) !important;
+  box-shadow: var(--brand-shadow) !important;
+}
+#app #content :is(.section, .mo-panel, .pf-section, .ds-section) + :is(.section, .mo-panel, .pf-section, .ds-section) {
+  margin-block-start: var(--sp-5);
+}
+#app #content :is(.archive-summary, .arch-bar, .pbr-bar, .bps-sticky) {
+  background: var(--brand-paper) !important;
+  border-color: var(--brand-line) !important;
+  border-radius: var(--r-md) !important;
+}
+#app #content :is(.pbr-period, .pbr-view)[aria-pressed="true"] {
+  background: var(--brand-blue) !important;
+  border-color: var(--brand-blue) !important;
+  color: white !important;
+  font-weight: 700 !important;
+}
+#app #content .pbr-home .pbr-bar { padding: 12px 16px !important; }
+#app #content .pbr-home .pbr-empty {
+  background: var(--brand-paper) !important;
+  border: 1px solid var(--brand-line) !important;
+  border-radius: var(--r-lg) !important;
+  box-shadow: var(--brand-shadow) !important;
+}
+#app #content .pbr-home .pbr-empty-icon { color: var(--brand-blue) !important; background: var(--brand-blue-soft) !important; }
+#app #content .pbr-empty-support { background: var(--paper-2) !important; border-radius: var(--r-lg) !important; }
+#app #content .pbr-shortcut { border-color: var(--brand-line) !important; border-radius: var(--r-sm) !important; }
+#app #content .pbr-shortcut:hover { border-color: var(--brand-blue) !important; box-shadow: var(--brand-shadow) !important; }
+#app #content .pbr-shortcut-icon { background: var(--brand-blue-soft) !important; color: var(--brand-blue) !important; }
+#app #content table { font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+#app #content thead th { background: var(--paper-2) !important; color: var(--muted) !important; }
+#app #content tbody tr:hover { background: #f7f8fa !important; }
+#app :is(.ui-command, .hb-picker-pop, .cfg-dialog, .cp-dialog) {
+  border-color: var(--brand-line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--brand-shadow-pop);
+}
+
+/* 档案行：旧布局在链接内预留一列「操作」，外侧又预留一次，导致头像压住按钮。
+ * 链接保留原七项，外侧操作独立占位；双方头像在自身区域滚动，不越过列边界。 */
+#app #content .archive-ledger {
+  --archive-record-columns: 62px minmax(106px, 1fr) 44px 64px 44px minmax(0, 2.2fr) 64px;
+}
+#app #content .archive-row-wrap { grid-template-columns: 22px minmax(0, 1fr) 176px; gap: 10px !important; }
+#app #content .archive-row.archive-row {
+  grid-template-columns: var(--archive-record-columns) !important;
+  gap: 10px !important;
+  padding: 8px 6px !important;
+}
+#app #content .archive-columns {
+  grid-template-columns: var(--archive-record-columns) 176px;
+  gap: 10px;
+  padding-inline: 48px 10px;
+  font-size: var(--fs-1);
+}
+#app #content .archive-columns > :last-child { grid-column: 8; }
+#app #content .archive-columns > * { white-space: nowrap; }
+#app #content .archive-summary .mo-cell { flex: 0 1 auto; white-space: nowrap; }
+#app #content .archive-row .archive-lineup {
+  max-inline-size: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: thin;
+  padding-block: 4px;
+  gap: 6px !important;
+}
+#app #content .archive-row .ml-faces { gap: 3px !important; }
+#app #content .archive-row :is(.ml-cell, .portrait) { inline-size: 32px !important; block-size: 32px !important; }
+#app #content .archive-row .ml-vs { margin-inline: 5px !important; }
+#app #content .archive-row .ml-side { padding: 5px; border-radius: var(--r-sm); }
+#app #content .archive-row .ml-side.is-own { background: var(--brand-blue-soft); }
+#app #content .archive-row .ml-side.is-foe { background: var(--brand-red-soft); }
+#app #content .archive-sort-btn.is-on { background: var(--brand-blue) !important; color: white !important; }
+#app #content .archive-sort-btn { flex: 0 0 auto !important; min-inline-size: max-content !important; inline-size: auto !important; }
+
+@media (max-width: 1280px) {
+  #app #content .archive-row-wrap { grid-template-columns: 22px minmax(0, 1fr); }
+  #app #content .archive-side { grid-column: 2; padding-inline-start: 0; border-inline-start: 0; flex-direction: row; flex-wrap: wrap; }
+  #app #content .archive-columns { display: none; }
+}
+@media (max-width: 880px) {
+  #app #content .archive-ledger { --archive-record-columns: 50px minmax(80px, 1fr) 44px 60px 44px minmax(0, 1fr) 0; }
+}
+@media (max-width: 620px) {
+  #app #content .archive-summary { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  #app #content .archive-summary .archive-summary-note { grid-column: 1 / -1; }
+  #app #content .archive-row.archive-row { grid-template-columns: 48px minmax(0, 1fr) 44px 64px !important; }
+  #app #content .archive-row .archive-when { grid-column: 1; grid-row: 1 / 3; }
+  #app #content .archive-row .archive-opponent { grid-column: 2; grid-row: 1; }
+  #app #content .archive-row .archive-result { grid-column: 3; grid-row: 1; }
+  #app #content .archive-row .row-score { grid-column: 4; grid-row: 1; }
+  #app #content .archive-row .match-duration { grid-column: 2; grid-row: 2; }
+  #app #content .archive-row .archive-lineup { grid-column: 2 / -1; grid-row: 3; }
+  #app #content .archive-row .row-arrow { grid-column: 3 / -1; grid-row: 2; }
+}
+
+@media (max-width: 760px) {
+  :root, :root[data-theme] { --ui-page-title-size: 1.625rem; }
+  #app #content .pbr-home .pbr-bar { padding: 12px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app :is(button, a, input, select, textarea, summary) { transition: none !important; }
+}
+@media (forced-colors: active) {
+  :root, :root[data-theme] {
+    --brand-canvas: Canvas;
+    --brand-paper: Canvas;
+    --brand-surface: Canvas;
+    --brand-ink: CanvasText;
+    --brand-muted: CanvasText;
+    --brand-quiet: GrayText;
+    --brand-line: CanvasText;
+    --brand-line-strong: ButtonText;
+    --brand-blue: LinkText;
+    --brand-blue-hover: LinkText;
+    --brand-blue-soft: Canvas;
+    --brand-red: LinkText;
+    --brand-red-soft: Canvas;
+  }
+  .desk-links .desk-group a[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  #app #content :is(.pbr-period, .pbr-view)[aria-pressed="true"] { outline: 2px solid Highlight; }
+  #app :is(button, a, input, select, textarea, summary):focus-visible { outline-color: Highlight !important; }
+}
+@media print {
+  html, body, #app > #content { background: white !important; }
+  #app #content :is(.section, .panel, .card, .tile, .box, .archive-ledger) { box-shadow: none !important; }
+}

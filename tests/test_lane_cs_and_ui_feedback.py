@@ -33,7 +33,8 @@ def test_weekly_title_says_one_week():
 
 def test_grade_rules_ui_has_minute_standard_editor():
     src = (ROOT / 'v3' / 'public' / 'grade-rules.js').read_text(encoding='utf-8')
-    assert '补刀 · 按分钟标准' in src
+    assert '按分钟标准评级' in src
+    assert 'data-gr-minute-toggle' in src
     assert 'data-gr-minute-add' in src
     assert 'minuteStandard' in src
 

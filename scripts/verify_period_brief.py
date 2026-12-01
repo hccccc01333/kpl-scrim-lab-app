@@ -600,6 +600,18 @@ def single_column(page, selector):
     }""", selector)
 
 
+def toolbar_single_row(page):
+    """桌面筛选栏的三个控件组是否仍在同一行。"""
+    return page.evaluate("""() => {
+      const bar = document.querySelector('.pbr-bar-actions');
+      if (!bar) return null;
+      const tops = [...bar.children]
+        .filter((node) => node.getClientRects().length)
+        .map((node) => node.getBoundingClientRect().top);
+      return tops.length < 2 || Math.max(...tops) - Math.min(...tops) <= 2;
+    }""")
+
+
 def findings_title_lines(page):
     """发现区每行标题占几行：对标题文本取 Range.getClientRects()，按 top 去重。
 
@@ -1172,13 +1184,11 @@ def run_mock(base, browser, key, mocker):
           + str(page.locator('[data-pbr-period]').count()))
     check('本周 6 局 4 胜 2 负，胜率 66.7%，比上周同期少赢 1 局。' in text, '缺少后端的战况句')
     check('训练赛战绩来自营地终局面板' in text, '缺少来源说明')
-    check(page.locator('.pbr-metric').count() == 8, '指标数量不对：' + str(page.locator('.pbr-metric').count()))
-    check(page.locator('.pbr-rank').count() == 6, '有排名的指标应有 6 项')
-    check(page.locator('.pbr-meter').count() == 6, '百分位条应有 6 条（.pbr-meter）')
-    check(page.locator('.pbr-rankbar').count() == 0, '过期类名 .pbr-rankbar 不应再出现')
+    check(page.locator('.pbr-kpi').count() == 4, 'KPI 数量不对：' + str(page.locator('.pbr-kpi').count()))
+    check(page.locator('.pbr-kpi[data-kpi-id]').count() == 4, 'KPI 缺少稳定的数据标识')
+    check(page.locator('a.pbr-kpi').count() == 0, 'KPI 卡不应是链接')
     check('金币' in text and '66.7%' in text, '数值应为 xx/xx 加小号百分率与金币')
     check('（66.7%）' not in text, '百分率不应再用全角括号')
-    check(page.locator('a.pbr-metric').count() == 0, '指标卡不应是链接')
     check('本期重点发现' in text, '缺少「本期重点发现」')
     check('本期最值得复盘的比赛' in text, '缺少「本期最值得复盘的比赛」')
     findings = page.locator('.pbr-findings:not(.pbr-watch) .pbr-finding')
@@ -1256,19 +1266,26 @@ def run_mock(base, browser, key, mocker):
           '1440 宽度下发现行超出可视区域')
     check(boxes_fit(page, '.pbr-stat'), '1440 宽度下发现区数字块超出可视区域')
     page.screenshot(path=str(OUT / '30-overview-week-mock-1440.png'), full_page=False)
-    notes.append(f'[mock] 首页本周：指标 {page.locator(".pbr-metric").count()} 个，'
+    notes.append(f'[mock] 首页本周：指标 {page.locator(".pbr-kpi").count()} 个，'
                  f'发现 {findings.count()} 行，复盘可见 {len(watch["cards"]) if watch else 0} 局，正文 {len(text)} 字')
+    check(toolbar_single_row(page), '1440 宽度下筛选栏换行了')
+    check(single_column(page, '.pbr-kpi-grid') == 4, '1440 宽度下 KPI 不是四列')
 
-    # 中等宽度（1180 简报限宽 / 1024 三列折行）也要标题单行、不溢出。
-    for width, shot in ((1180, '30b-overview-week-mock-1180.png'),
-                        (1024, '30c-overview-week-mock-1024.png')):
+    # 1280 是常见笔记本宽度；1180/1024 检查平板式两列与内容不溢出。
+    for width, shot, code in ((1280, '30a2-overview-week-mock-1280.png', 'a2'),
+                              (1180, '30b-overview-week-mock-1180.png', 'b'),
+                              (1024, '30c-overview-week-mock-1024.png', 'c')):
         page.set_viewport_size({'width': width, 'height': 980})
         page.wait_for_timeout(250)
         settle(page)
         overflow = overflow_px(page)
         check(overflow <= 1, f'{width} 宽度出现横向滚动（溢出 {overflow}px）')
-        check(boxes_fit(page, '.pbr-findings:not(.pbr-watch) .pbr-finding'),
-                  f'{width} 宽度下发现行超出可视区域')
+        check(toolbar_single_row(page), f'{width} 宽度下筛选栏换行了')
+        expected_columns = 4 if width > 1180 else 2
+        check(single_column(page, '.pbr-kpi-grid') == expected_columns,
+              f'{width} 宽度下 KPI 列数不正确：{single_column(page, ".pbr-kpi-grid")}')
+        check(boxes_fit(page, '.pbr-findings:not(.pbr-watch) .pbr-finding, .pbr-kpi'),
+              f'{width} 宽度下发现行或 KPI 超出可视区域')
         check(boxes_fit(page, '.pbr-stat'), f'{width} 宽度下发现区数字块超出可视区域')
         titles = findings_title_lines(page)
         broken = [item for item in titles if not item.get('found') or item.get('lines') != 1]
@@ -1285,7 +1302,7 @@ def run_mock(base, browser, key, mocker):
         if width in (1180, 1024):
             focus_watch_section(page)
             settle(page)
-            page.screenshot(path=str(OUT / (f'30{"b" if width == 1180 else "c"}2-watch-toolbar-{width}.png')),
+            page.screenshot(path=str(OUT / (f'30{code}2-watch-toolbar-{width}.png')),
                             full_page=False)
     page.set_viewport_size({'width': 1440, 'height': 980})
     page.wait_for_timeout(150)
@@ -2475,12 +2492,12 @@ def run_mock(base, browser, key, mocker):
     wait_brief(page)
     overflow = overflow_px(page)
     check(overflow <= 1, f'390 宽度出现横向滚动（溢出 {overflow}px）')
-    if page.locator('.pbr-metric').count() > 1:
-        columns = single_column(page, '.pbr-metrics')
-        check(columns is None or columns == 1, '390 宽度下指标没有单列：' + str(columns))
+    if page.locator('.pbr-kpi').count() > 1:
+        columns = single_column(page, '.pbr-kpi-grid')
+        check(columns is None or columns == 1, '390 宽度下 KPI 没有单列：' + str(columns))
     check(single_column(page, '.pbr-findings:not(.pbr-watch) .pbr-finding-list') in (None, 1),
           '390 宽度下发现区没有单列')
-    check(boxes_fit(page, '.pbr-findings:not(.pbr-watch) .pbr-finding, .pbr-metric, .pbr-summary, '
+    check(boxes_fit(page, '.pbr-findings:not(.pbr-watch) .pbr-finding, .pbr-kpi, .pbr-summary, '
                     '.pbr-stat, .pbr-findings:not(.pbr-watch) .pbr-numbers'),
           '390 宽度下卡片内容超出可视区域')
     check(boxes_fit(page, '.pbr-watch [data-pbr-watch-group]:not([hidden])'),
@@ -2560,7 +2577,7 @@ def run_mock(base, browser, key, mocker):
     settle(page)
     page.screenshot(path=str(OUT / '34-overview-week-mock-390.png'), full_page=False)
     page.screenshot(path=str(OUT / '34b-overview-week-mock-390-full.png'), full_page=True)
-    notes.append(f'[mock] 390 宽度：工具栏换行、两弹层不溢出、指标 {page.locator(".pbr-metric").count()} 个')
+    notes.append(f'[mock] 390 宽度：工具栏换行、两弹层不溢出、KPI {page.locator(".pbr-kpi").count()} 个')
     page.close()
 
     # ── 8) 空库：沿用「还没有对局数据」弹窗，首页不整页换向导 ──
@@ -2652,7 +2669,7 @@ def run_real(base, browser):
     text = body_text(page)
     check('自定义赛训表现' in text, '[real] 固定 custom 11-02~11-04 没有生效：' + text[:60])
     check(page.locator('.pbr-summary').count() == 1, '[real] custom 11-02~11-04 没有数据（应 23 局）')
-    check(page.locator('.pbr-metric').count() == 8, '[real] 指标不是 8 项')
+    check(page.locator('.pbr-kpi').count() == 4, '[real] KPI 不是 4 项')
     findings_rows = page.locator('.pbr-findings:not(.pbr-watch) .pbr-finding')
     check(findings_rows.count() <= 3, '[real] 重点发现超过 3 条')
     check(findings_rows.locator('.pbr-stat').count() == findings_rows.count(),
@@ -2813,7 +2830,7 @@ def run_real(base, browser):
     check(boxes_fit(page, '.pbr-findings:not(.pbr-watch) .pbr-finding, .pbr-stat'),
           '[real] 有数据时发现行/数字块超出可视区')
     page.screenshot(path=str(OUT / '38-overview-real-data-1440.png'), full_page=False)
-    notes.append(f'[real] 有数据：指标 {page.locator(".pbr-metric").count()} 个，'
+    notes.append(f'[real] 有数据：KPI {page.locator(".pbr-kpi").count()} 个，'
                  f'发现 {findings_rows.count()} 条，'
                  f'复盘可见 {len((watch_state(page) or {}).get("cards") or [])} 局，'
                  f'正文 {len(text)} 字')

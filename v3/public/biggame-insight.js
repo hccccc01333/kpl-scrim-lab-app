@@ -603,10 +603,10 @@ function bpDraftFlow(game, boGame, h) {
   const banCount = Math.max(4, Math.min(5, Math.max((bans.own || []).length, (bans.foe || []).length)));
   const schedule = BP_SCHEDULE[banCount] || BP_SCHEDULE[4];
   const phases = [
-    { key: 'ban1', title: 'R1 Ban', note: '第一轮禁用', events: [] },
-    { key: 'pick1', title: 'P1', note: '第一轮选择', events: [] },
-    { key: 'ban2', title: 'R2 Ban', note: '第二轮禁用', events: [] },
-    { key: 'pick2', title: 'P2', note: '第二轮选择', events: [] },
+    { key: 'ban1', title: '一ban', note: '开局先禁人', events: [] },
+    { key: 'pick1', title: '一抢', note: '第一次选人', events: [] },
+    { key: 'ban2', title: '二ban', note: '看完一抢后再禁', events: [] },
+    { key: 'pick2', title: '二抢', note: '最后一次选人', events: [] },
   ];
   const counters = { own: { ban: 0, pick: 0 }, foe: { ban: 0, pick: 0 } };
   let phaseIndex = -1;
@@ -621,8 +621,8 @@ function bpDraftFlow(game, boGame, h) {
       action, side, team, hero: list[slot] || '', order: order + 1, slot: slot + 1,
     });
   });
-  return `<section class="bgv-bp-draft" aria-label="两轮 Ban 与 Pick 流程">
-    <header><b>两轮 BP 流程</b><div class="bgv-bp-draft-legend"><span class="is-blue"><i></i>蓝方</span><span class="is-red"><i></i>红方</span><span><em>Ban</em>禁用</span><span><em>Pick</em>选择</span></div></header>
+  return `<section class="bgv-bp-draft" aria-label="BP 顺序：一ban 一抢 二ban 二抢">
+    <header><b>BP 顺序：一ban → 一抢 → 二ban → 二抢</b><div class="bgv-bp-draft-legend"><span class="is-blue"><i></i>蓝方</span><span class="is-red"><i></i>红方</span><span><em>Ban</em>禁用</span><span><em>Pick</em>选择</span></div></header>
     <div class="bgv-bp-phases">${phases.map((phase) => `<section class="bgv-bp-phase">
       <header><b>${phase.title}</b><span>${phase.note}</span></header>
       <div class="bgv-bp-phase-events">${phase.events.map((event) => `<div class="bgv-bp-event ${bpSideClass(event.side)} is-${event.action}" title="${h.esc(`第 ${event.order} 手 · ${event.team === 'own' ? '我方' : '对方'} · ${event.action === 'ban' ? 'Ban' : 'Pick'} ${event.hero || '未记录'}`)}">
@@ -1805,7 +1805,7 @@ export function renderCompSystem(insight, ui, h) {
     ['all', '总共', '总胜负：双方使用这个英雄时所在队伍的胜负'],
     ['own', '我方', '只看我方：只统计我方使用这个英雄时的胜负'],
     ['foe', '敌方', '只看对方：只统计对方使用这个英雄时的胜负'],
-  ].map(([key, label, title]) => `<button type="button" data-bgx-pool-outcome="${key}" aria-pressed="${outcomeScope === key}" title="${esc(title)}" aria-label="${esc(title)}">${label}</button>`).join('')}</div>`;
+  ].map(([key, label, title]) => `<button type="button" class="bgx-seg-btn" data-bgx-pool-outcome="${key}" aria-pressed="${outcomeScope === key}" title="${esc(title)}" aria-label="${esc(title)}">${label}</button>`).join('')}</div>`;
   const outcomeNote = outcomeScope === 'own' ? '角标只统计我方使用这个英雄时的胜负。'
     : outcomeScope === 'foe' ? '角标只统计对方使用这个英雄时的胜负。'
       : '角标统计双方使用这个英雄时，所在队伍的胜负。';

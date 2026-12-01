@@ -256,6 +256,7 @@ class AnalysisRepository:
         # 战队改名/合并会 bump opponent_identity 的代际号。快照里烤进去的队名
         # 必须跟着作废，否则「战队那边改了、对局页面还是旧名字」要等 15 秒 TTL。
         self._identity_generation = None
+        self._identity_index = None
         # 营地十人面板的出装按 gameSeq 缓存；同一局只在首次读盘。
         self._camp_equipment_cache = {}
         # 单进程内多个线程可能同时走 v3 的 TTL 刷新与 /api/reload；
@@ -390,6 +391,7 @@ class AnalysisRepository:
         except Exception as error:  # noqa: BLE001 - 解析失败不阻塞任何分析页
             warnings.append(f'战队分析队名解析失败：{error}')
         self._apply_aliases(combined, aliases, roster, (profile.get('enemyAliases') or {}))
+        self._apply_canonical_identity(combined)
         rows = self._flat_rows(matches, warnings)
         # 表格行按需加入；默认 source=db,bundle。
         sheet_rows = self._sheet_flat_rows(sheet_matches, warnings)
@@ -409,6 +411,37 @@ class AnalysisRepository:
             'warnings': list(dict.fromkeys(warnings)),
         }
         return data
+
+    def _apply_canonical_identity(self, matches):
+        """在聚合前应用全站身份优先级；逐局 roster 高于规则/昵称池。"""
+        if not self._identity_index:
+            return
+        import identity_canonical
+        for match in matches:
+            own = str(match.get('ownCamp') or match.get('ownSide') or '')
+            own = {'left': 'blue', 'right': 'red'}.get(own, own)
+            if not own:
+                continue
+            for index, player in enumerate(match.get('players') or []):
+                camp = str(player.get('camp') or player.get('side') or '')
+                camp = {'left': 'blue', 'right': 'red'}.get(camp, camp)
+                if not camp or (own and camp not in (own, 'red' if own == 'blue' else 'blue')):
+                    continue
+                side = 'own' if camp == own else 'enemy'
+                try:
+                    slot = int(player.get('slot') if player.get('slot') is not None else index)
+                except (TypeError, ValueError):
+                    slot = index
+                info = identity_canonical.resolve(
+                    self._identity_index, match_key=str(match.get('key') or ''), side=side, slot=slot,
+                    account_id=player.get('accountId') or player.get('campUserId') or '',
+                    nickname=player.get('rawLabel') or player.get('label') or '',
+                    day=match.get('date') or match.get('dateKey') or '')
+                if info:
+                    player['playerId'] = info['id']
+                    player['label'] = info['label']
+                    player['bound'] = True
+                    player['identitySource'] = info['identitySource']
 
     @staticmethod
     def _apply_aliases(matches, aliases, roster, enemy_aliases=None):
@@ -469,6 +502,13 @@ class AnalysisRepository:
         team_names = {str(row['id']): clean(row['name']) for row in team_rows if row['name']}
         own_name = clean(settings.get('teamName'))
         own_ids = {team_id for team_id, name in team_names.items() if own_name and name == own_name}
+        try:
+            own_meta = connection.execute(
+                "SELECT value FROM workspace_meta WHERE key='own_team_id'").fetchone()
+            if own_meta and own_meta[0]:
+                own_ids.add(str(own_meta[0]))
+        except sqlite3.Error:
+            pass
         own_ids.add('team-own')
         enemy_aliases = profile.setdefault('enemyAliases', {})
         members = profile.setdefault('members', [])
@@ -546,6 +586,12 @@ class AnalysisRepository:
             connection.row_factory = sqlite3.Row
             settings_row = connection.execute('SELECT body FROM settings WHERE id=1').fetchone()
             settings = json.loads(settings_row[0]) if settings_row else {'teamName': '', 'roster': []}
+            try:
+                import identity_canonical
+                self._identity_index = identity_canonical.load_index(self.db_path, legacy_settings=settings)
+            except Exception as error:  # noqa: BLE001 - 身份层失败退回旧映射
+                self._identity_index = None
+                warnings.append(f'选手身份解析失败：{error}')
             roster_members = settings.get('roster', [])
             own_team = (settings.get('teamName') or '').strip()
 
@@ -1135,11 +1181,14 @@ class AnalysisRepository:
             for camp in {player.get('camp') for player in match['players']}:
                 members = [player for player in match['players'] if player.get('camp') == camp]
                 totals = {}
-                for key in ('kills', 'gold', 'damage', 'taken'):
-                    values = [member.get(key) for member in members]
+                for key in ('kills', 'gold', 'damage', 'taken', 'towerDamage', 'control'):
+                    # B 组扩展值可能是字符串；分母统一走 number() 容错。
+                    values = [number(member.get(key)) for member in members]
                     totals[key] = sum(values) if len(members) == 5 and all(value is not None for value in values) else None
+                # complete 只按四个核心字段判定：扩展值缺失不能让原来的全队汇总失效。
+                core = ('kills', 'gold', 'damage', 'taken')
                 team_totals[camp] = {'players': len(members), 'totals': totals,
-                                     'complete': len(members) == 5 and all(totals[key] is not None for key in totals)}
+                                     'complete': len(members) == 5 and all(totals[key] is not None for key in core)}
             match['teamTotals'] = team_totals
             for player in match['players']:
                 camp = player.get('camp')
@@ -1191,6 +1240,11 @@ class AnalysisRepository:
                     if full and player.get('damage') is not None and totals.get('damage') else None,
                     'takenShare': round(player['taken'] / totals['taken'] * 100, 2)
                     if full and player.get('taken') is not None and totals.get('taken') else None,
+                    # 推进 / 控制占比：只在五人齐全且该扩展值全员可核对时计算。
+                    'towerShare': round(number(player.get('towerDamage')) / totals['towerDamage'] * 100, 2)
+                    if full and number(player.get('towerDamage')) is not None and totals.get('towerDamage') else None,
+                    'controlShare': round(number(player.get('control')) / totals['control'] * 100, 2)
+                    if full and number(player.get('control')) is not None and totals.get('control') else None,
                     'finalSource': player.get('finalSource') or 'unknown',
                     'partial': partial,
                     'full': full,

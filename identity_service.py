@@ -65,8 +65,24 @@ def _check_positions(positions):
 def _fetch_player(ws, player_id):
     with closing(ws.connect()) as connection:
         row = connection.execute(
-            'SELECT id, name, team_id, position FROM players WHERE id=?', (player_id,)).fetchone()
+            'SELECT id, name, team_id, position, aliases FROM players WHERE id=?', (player_id,)).fetchone()
     return dict(row) if row else None
+
+
+def _merged_aliases(existing, explicit=None, *names):
+    try:
+        current = json.loads(existing or '[]') if isinstance(existing, str) else list(existing or [])
+    except (TypeError, ValueError):
+        current = []
+    if explicit is not None:
+        current.extend(explicit if isinstance(explicit, (list, tuple)) else [explicit])
+    current.extend(names)
+    out = []
+    for item in current:
+        value = _text(item, 60)
+        if value and value not in out:
+            out.append(value)
+    return out
 
 
 def _fetch_team(ws, team_id):
@@ -111,9 +127,45 @@ def _drop_team_alias(db_path, team_id, old_name):
         aliases = json.loads(row.get('aliases') or '[]')
     except (TypeError, ValueError, KeyError):
         aliases = []
-    kept = [a for a in aliases if str(a) != str(old_name)]
+    import opponent_identity
+    import team_clusters
+    kept = opponent_identity.drop_alias(aliases, old_name, row['name'])
     if kept != aliases:
         ws.upsert_team(team_id, name=row['name'], aliases=kept, source='manual', actor='coach')
+    override = team_clusters.load_overrides(db_path).get(str(team_id)) or {}
+    override_aliases = opponent_identity.drop_alias(override.get('aliases'), old_name, row['name'])
+    if override_aliases != (override.get('aliases') or []):
+        team_clusters.save_override(db_path, team_id, {'aliases': override_aliases})
+    opponent_identity.clear_cache()
+
+
+def _sync_own_team_name(db_path, team_id, old_name, new_name):
+    """本队主数据改名时同步 settings，避免分析层把本队判成对手。"""
+    if not old_name or old_name == new_name:
+        return
+    connection = sqlite3.connect(db_path)
+    try:
+        own = connection.execute(
+            "SELECT value FROM workspace_meta WHERE key='own_team_id'").fetchone()
+        row = connection.execute('SELECT body FROM settings WHERE id=1').fetchone()
+        body = json.loads(row[0]) if row else {}
+        is_own = (own and str(own[0] or '') == str(team_id)) or str(body.get('teamName') or '') == str(old_name)
+        if not is_own:
+            return
+        body['teamName'] = new_name
+        for item in body.get('customTeams') or []:
+            if isinstance(item, dict) and str(item.get('name') or '') == old_name:
+                item['name'] = new_name
+        for item in body.get('roster') or []:
+            if isinstance(item, dict) and str(item.get('team') or '') == old_name:
+                item['team'] = new_name
+        connection.execute('UPDATE settings SET body=? WHERE id=1',
+                           (json.dumps(body, ensure_ascii=False),))
+        connection.commit()
+    except (sqlite3.Error, TypeError, ValueError):
+        connection.rollback()
+    finally:
+        connection.close()
 
 
 def _sync_team_name_refs(db_path, old_name, new_name):
@@ -246,20 +298,22 @@ def save_player(db_path, *, player_id=None, name, position=None, positions=None,
         else:
             row = _fetch_team(ws, existing['team_id'])
             target = {'id': existing['team_id'], 'name': _text(row['name']) if row else ''}
+        merged_aliases = _merged_aliases(existing.get('aliases'), aliases, existing.get('name'))
         ws.upsert_player(existing['id'], team_id=target['id'], name=name,
                          position=position or existing['position'], positions=slots,
                          camp_user_id=camp_user_id,
-                         aliases=aliases, role=role or 'main', actor=actor)
+                         aliases=merged_aliases, role=role or 'main', actor=actor)
         return {'ok': True, 'playerId': existing['id'], 'name': name, 'teamId': target['id'],
                 'teamName': target['name'], 'created': False}
     target = resolve_team(ws, team_id=team_id, team_name=team_name)
     found = ws.find_player(name, team_id=target['id'])
     if found is not None:
         # 同队同名就是同一个人：只补位置，不重复建。
+        merged_aliases = _merged_aliases(found.get('aliases'), aliases, found.get('name'))
         ws.upsert_player(found['id'], team_id=target['id'], name=name,
                          position=position or found['position'], positions=slots,
                          camp_user_id=camp_user_id,
-                         aliases=aliases, role=role or 'main', actor=actor)
+                         aliases=merged_aliases, role=role or 'main', actor=actor)
         return {'ok': True, 'playerId': found['id'], 'name': name, 'teamId': target['id'],
                 'teamName': target['name'], 'created': False}
     new_id = ws.upsert_player(None, team_id=target['id'], name=name, position=position,
@@ -311,9 +365,10 @@ def name_account(db_path, *, account_id=None, nickname='', player_id=None, name=
             name = _text(current['name'])
         target = resolve_team(ws, team_id=team_id, team_name=team_name, coach=coach) \
             if (team_id or team_name) else None
+        merged_aliases = _merged_aliases(current.get('aliases'), None, current.get('name'), nickname)
         ws.upsert_player(current['id'], team_id=(target['id'] if target else current['team_id']),
                          name=name, position=position or current['position'], positions=slots,
-                         actor=actor)
+                         aliases=merged_aliases, actor=actor)
         player_id = current['id']
         team_id_final = target['id'] if target else current['team_id']
     else:
@@ -325,19 +380,19 @@ def name_account(db_path, *, account_id=None, nickname='', player_id=None, name=
         found = ws.find_player(name, team_id=target['id'])
         if found is not None:
             player_id = found['id']
+            merged_aliases = _merged_aliases(found.get('aliases'), None, found.get('name'), nickname)
             ws.upsert_player(player_id, team_id=target['id'], name=name,
-                             position=position or found['position'], positions=slots, actor=actor)
+                             position=position or found['position'], positions=slots,
+                             aliases=merged_aliases, actor=actor)
         else:
             player_id = ws.upsert_player(None, team_id=target['id'], name=name, position=position,
-                                         positions=slots, actor=actor)
+                                         positions=slots, aliases=[nickname] if nickname else [],
+                                         actor=actor)
             created = True
         team_id_final = target['id']
 
     if account_id:
         ws.map_account(account_id, player_id=player_id, nickname=nickname, actor=actor)
-        # 昵称也并进选手别名，历史按昵称匹配的旧路径仍然认得这是谁。
-        if nickname and nickname != name:
-            ws.alias_player(player_id, nickname)
     return {'ok': True, 'accountId': account_id, 'playerId': player_id, 'name': name,
             'teamId': team_id_final, 'rebound': existing_account is not None, 'created': created}
 
@@ -386,6 +441,7 @@ def rename_team(db_path, team_id, *, name=None, coach=None, actor='coach'):
     if name and previous_name and previous_name != name:
         _drop_team_alias(db_path, team_id, previous_name)
         _sync_team_name_refs(db_path, previous_name, name)
+        _sync_own_team_name(db_path, team_id, previous_name, name)
     return {'ok': True, 'id': team_id, 'name': name, 'coach': coach}
 
 
@@ -439,4 +495,5 @@ def save_team(db_path, *, team_id=None, name, short_name=None, coach=None, statu
     if status != 'archived':
         team_clusters.save_override(db_path, team_id, {'name': name, 'coach': coach})
         _sync_team_name_refs(db_path, previous_name, name)
+        _sync_own_team_name(db_path, team_id, previous_name, name)
     return {'ok': True, 'id': team_id, 'name': name}

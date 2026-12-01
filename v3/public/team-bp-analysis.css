@@ -1,5 +1,5 @@
-/* 战队详情 · 02 BP 的四块新分析（2026-11-22）
-   优先级象限 / 赢输指纹 / 条件响应 / 招牌 ban 后改拿。
+/* 战队详情 · 02 BP 的三块新分析
+   优先级象限 / 赢输指纹 / 招牌 ban 后改拿。
    只作用在 .tp-page，颜色沿用 team-dossier 的 --tp-* 与 --c-* 变量。 */
 
 /* ── 01 英雄优先级象限 ─────────────────────────────────────────── */
@@ -70,8 +70,14 @@
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--paper) 85%, transparent),
               0 8px 18px -8px color-mix(in oklab, var(--tp-ink) 45%, transparent);
 }
+/* 头像跟随气泡缩放：design-consistency.css 给所有 .portrait 设了 28px 最小尺寸，
+   会盖掉这里的百分比宽高，小气泡里只剩一角头像。这里按气泡实际内容盒重置下限。 */
 .tp-page .tp-qdot-face .portrait,
-.tp-page .tp-qdot-face img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.tp-page .tp-qdot-face img {
+  display: block; width: 100%; height: 100%;
+  min-inline-size: 0; min-block-size: 0;
+  object-fit: cover; border-radius: 50%;
+}
 .tp-page .tp-qdot.is-big .tp-qdot-face { width: 36px; height: 36px; }
 .tp-page .tp-qdot.is-small .tp-qdot-face { width: 24px; height: 24px; }
 .tp-page .tp-qdot b {
@@ -172,89 +178,6 @@
 .tp-page .tp-fp-hero b { max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 600; }
 .tp-page .tp-fp-hero small { color: var(--tp-quiet); font-size: 9.5px; }
 
-/* ── 03 条件响应 ──────────────────────────────────────────────── */
-.tp-page .tp-rsp-path {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-  margin: 0 0 8px; padding: 5px 8px; border-radius: 9px;
-  background: var(--tp-surface); color: var(--tp-muted); font-size: 11px;
-}
-.tp-page .tp-rsp-path-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-.tp-page .tp-rsp-path-item .is-path-face,
-.tp-page .tp-rsp-path-item img {
-  width: 20px; height: 20px; border-radius: 5px; object-fit: cover; flex: none;
-}
-.tp-page .tp-rsp-path-item small {
-  color: var(--tp-quiet); font-size: 9px; font-weight: 600; letter-spacing: .04em;
-}
-.tp-page .tp-rsp-path-item b { color: var(--tp-text); font-size: 11px; }
-.tp-page .tp-rsp-path i { color: var(--tp-quiet); font-style: normal; }
-.tp-page .tp-rsp {
-  display: grid;
-  grid-template-columns: minmax(0, .9fr) auto minmax(0, 1.1fr) auto minmax(0, 1fr);
-  gap: 8px; align-items: start;
-}
-.tp-page .tp-rsp-col { min-width: 0; }
-.tp-page .tp-rsp-head {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
-  margin-bottom: 6px; color: var(--tp-quiet); font-size: 11px;
-}
-.tp-page .tp-rsp-head span { color: var(--tp-text); font-size: 12.5px; font-weight: 650; }
-.tp-page .tp-rsp-list {
-  display: grid; gap: 5px; max-height: 300px; overflow: auto; padding-right: 2px;
-  scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--tp-quiet) 35%, transparent) transparent;
-}
-.tp-page .tp-rsp-list::-webkit-scrollbar { width: 6px; height: 6px; }
-.tp-page .tp-rsp-list::-webkit-scrollbar-thumb {
-  border-radius: 999px; background: color-mix(in oklab, var(--tp-quiet) 35%, transparent);
-}
-.tp-page .tp-rsp-list::-webkit-scrollbar-track { background: transparent; }
-.tp-page .tp-rsp-node {
-  display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0;
-  padding: 5px 6px; border: 1px solid var(--tp-hair); border-radius: 9px;
-  background: var(--tp-surface); color: var(--tp-text); font: inherit; text-align: left; cursor: pointer;
-  transition: border-color .12s ease, background .12s ease, box-shadow .12s ease;
-}
-.tp-page .tp-rsp-node:hover { border-color: var(--rsp, var(--c-lane-0)); background: var(--paper); }
-.tp-page .tp-rsp-node.is-on {
-  border-color: var(--rsp, var(--c-lane-0)); background: var(--paper);
-  box-shadow: inset 3px 0 0 var(--rsp, var(--c-lane-0)),
-              0 4px 14px -12px color-mix(in oklab, var(--rsp, var(--c-lane-0)) 60%, transparent);
-}
-.tp-page .tp-rsp-node.is-ban { padding: 4px 6px; }
-.tp-page .tp-rsp-face { flex: none; width: 27px; height: 27px; border-radius: 7px; overflow: hidden; background: var(--paper); }
-.tp-page .tp-rsp-face .portrait,
-.tp-page .tp-rsp-face img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-.tp-page .tp-rsp-copy { display: grid; gap: 1px; flex: 1; min-width: 0; }
-.tp-page .tp-rsp-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; }
-.tp-page .tp-rsp-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tp-quiet); font-size: 10.5px; }
-.tp-page .tp-rsp-share { height: 3px; border-radius: 2px; overflow: hidden; background: var(--tp-hair); }
-.tp-page .tp-rsp-share i { display: block; height: 100%; background: var(--rsp, var(--c-lane-0)); }
-.tp-page .tp-rsp-node > em {
-  flex: none; padding: 1px 5px; border-radius: 999px;
-  background: var(--tp-surface); color: var(--tp-quiet);
-  font-style: normal; font-size: 10.5px; font-weight: 650;
-}
-.tp-page .tp-rsp-node.is-on > em {
-  color: var(--tp-text); background: color-mix(in oklab, var(--rsp, var(--c-lane-0)) 10%, var(--paper));
-}
-.tp-page .tp-rsp-node.is-ban > em { color: var(--c-loss); }
-.tp-page .tp-rsp-arrow {
-  align-self: center; display: grid; place-items: center;
-  width: 22px; height: 22px; padding: 0; border-radius: 50%;
-  color: var(--tp-quiet); font-size: 12px; background: var(--tp-surface);
-  border: 1px solid var(--tp-hair);
-}
-.tp-page .tp-rsp-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--tp-hair);
-  color: var(--tp-muted); font-size: 11px;
-}
-.tp-page .tp-rsp-foot b { color: var(--tp-text); }
-.tp-page .tp-rsp-games {
-  flex: 0 0 auto; padding: 4px 10px; border: 1px solid var(--tp-hair); border-radius: 999px;
-  background: var(--paper); color: var(--tp-text); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
-}
-.tp-page .tp-rsp-games:hover { border-color: var(--c-lane-0); color: var(--c-lane-0); }
 
 /* ── 04 招牌 ban 后改拿 ────────────────────────────────────────── */
 .tp-page .tp-sig-wrap { overflow-x: auto; }
@@ -296,42 +219,6 @@
 .tp-page .tp-sig-repl { display: flex; flex-wrap: wrap; gap: 2px; }
 
 /* ── BP 指纹实验室：双栏 + 两轮条件路径 ─────────────────────── */
-.tp-page .tp-bp-phasebar {
-  display: flex;
-  gap: 4px;
-  max-inline-size: 100%;
-  padding: 4px;
-  border: 1px solid var(--tp-hair);
-  border-radius: 10px;
-  background: var(--tp-surface);
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.tp-page .tp-bp-phasebar > button {
-  position: relative;
-  flex: none;
-  min-block-size: 30px;
-  padding: 5px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--tp-muted);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 650;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.tp-page .tp-bp-phasebar > button:hover { background: var(--paper); color: var(--tp-text); }
-.tp-page .tp-bp-phasebar > button[aria-pressed="true"] { color: var(--tp-text); background: var(--paper); }
-.tp-page .tp-bp-phasebar > button[aria-pressed="true"]::after {
-  content: '';
-  position: absolute;
-  inset-inline: 9px;
-  inset-block-end: 2px;
-  border-block-end: 2px solid var(--accent, #2a7770);
-}
-.tp-page .tp-bp-phasebar.is-compact { display: inline-flex; margin-block-start: 8px; }
 .tp-page .tp-bp-condition {
   display: flex;
   align-items: center;
@@ -444,36 +331,6 @@
 .tp-page .tp-bp-capabilities > span { display: grid; gap: 2px; padding: 7px 5px; border-radius: 8px; background: var(--tp-surface); text-align: center; }
 .tp-page .tp-bp-capabilities b { font-size: 13px; font-variant-numeric: tabular-nums; }
 .tp-page .tp-bp-capabilities small { color: var(--tp-quiet); font-size: 9px; }
-.tp-page .tp-rsp-node.is-source { border-inline-start: 3px solid transparent; }
-.tp-page .tp-rsp-node.is-source.is-on { border-inline-start-color: var(--rsp, var(--accent)); }
-.tp-page .tp-rsp-response { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--tp-hair); border-radius: 9px; background: var(--tp-surface); }
-.tp-page .tp-rsp-response > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-inline-size: 0; }
-.tp-page .tp-rsp-response > div > b { font-size: 11.5px; }
-.tp-page .tp-rsp-response > div > small { color: var(--tp-quiet); font-size: 10px; white-space: nowrap; }
-.tp-page .tp-rsp-response.is-pick > div { justify-content: flex-start; }
-.tp-page .tp-rsp-response.is-pick .portrait,
-.tp-page .tp-rsp-response.is-pick img { inline-size: 28px; block-size: 28px; border-radius: 6px; flex: none; }
-.tp-page .tp-rsp-response.is-pick > div > span { display: grid; gap: 1px; min-inline-size: 0; }
-.tp-page .tp-rsp-response .tp-bp-drill { justify-self: end; }
-.tp-page .tp-bp-trajectory { margin-block-start: 10px; padding-block-start: 9px; border-block-start: 1px solid var(--tp-hair); }
-.tp-page .tp-bp-trajectory > summary { color: var(--tp-muted); font-size: 11.5px; font-weight: 650; cursor: pointer; }
-.tp-page .tp-bp-trajectory-list { display: grid; gap: 8px; margin-block-start: 8px; }
-.tp-page .tp-bp-trajectory-row { display: grid; gap: 8px; padding: 9px; border: 1px solid var(--tp-hair); border-radius: 10px; background: var(--tp-surface); }
-.tp-page .tp-bp-trajectory-row > header { display: flex; align-items: center; gap: 8px; }
-.tp-page .tp-bp-trajectory-row > header b { font-size: 11px; }
-.tp-page .tp-bp-trajectory-row > header > span { font-size: 10px; font-weight: 650; }
-.tp-page .tp-bp-trajectory-row > header > span.is-win { color: var(--c-win); }
-.tp-page .tp-bp-trajectory-row > header > span.is-loss { color: var(--c-loss); }
-.tp-page .tp-bp-trajectory-row > header .tp-bp-drill { margin-inline-start: auto; }
-.tp-page .tp-bp-tracks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
-.tp-page .tp-bp-track { min-inline-size: 0; padding: 7px; border: 1px solid var(--tp-hair); border-radius: 8px; background: var(--paper); }
-.tp-page .tp-bp-track h5 { margin: 0 0 5px; color: var(--tp-quiet); font-size: 9.5px; font-weight: 700; }
-.tp-page .tp-bp-track > div { display: flex; flex-wrap: wrap; gap: 4px; }
-.tp-page .tp-bp-event { position: relative; display: inline-grid; place-items: center; }
-.tp-page .tp-bp-event .portrait,
-.tp-page .tp-bp-event img { inline-size: 27px; block-size: 27px; border-radius: 6px; }
-.tp-page .tp-bp-event small { position: absolute; inset-inline-end: -2px; inset-block-end: -2px; padding: 0 3px; border-radius: 3px; background: var(--tp-text); color: var(--paper); font-size: 7px; line-height: 1.4; }
-.tp-page .tp-bp-event.is-enemy small { background: var(--c-loss); }
 
 /* 分路常选 / 常 ban 收进折叠，默认先看四块分析 */
 .tp-page .tp-bp-details {
@@ -490,11 +347,7 @@
 
 @media (max-width: 900px) {
   .tp-page .tp-grid.is-2 { grid-template-columns: minmax(0, 1fr); }
-  .tp-page .tp-rsp { grid-template-columns: minmax(0, 1fr); }
-  .tp-page .tp-rsp-arrow { justify-self: center; padding: 0; transform: rotate(90deg); }
-  .tp-page .tp-rsp-list { max-height: none; }
   .tp-page .tp-bp-panels { grid-template-columns: minmax(0, 1fr); }
-  .tp-page .tp-bp-tracks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tp-page .tp-quad-plot { height: 270px; }
 }
 @media (max-width: 620px) {
@@ -502,7 +355,6 @@
   .tp-page .tp-fp-row { grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
   .tp-page .tp-bp-metric-row { grid-template-columns: minmax(0, 1fr) auto; }
   .tp-page .tp-bp-mini-bar { display: none; }
-  .tp-page .tp-bp-tracks { grid-template-columns: minmax(0, 1fr); }
   .tp-page .tp-bp-capabilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tp-page .tp-qdot b { font-size: 9px; }
   .tp-page .tp-quad-plot { height: 240px; }
@@ -524,3 +376,4 @@
   .tp-page .tp-fp-hero img { width: 30px; height: 30px; border-radius: 7px; }
   .tp-page .tp-fp-hero b { max-width: 100px; font-size: 11.5px; }
 }
+

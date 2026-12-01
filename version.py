@@ -5,6 +5,6 @@ footer. Bump `VERSION` when releasing; `RELEASE_NOTES` feeds CHANGELOG.md.
 """
 from __future__ import annotations
 
-VERSION = '3.5.6'
-RELEASE_DATE = '2026-11-27'
-RELEASE_NAME = '3.5.6：数据口径与缓存纠错'
+VERSION = '3.5.7'
+RELEASE_DATE = '2026-12-01'
+RELEASE_NAME = '3.5.7：视觉系统重做与身份口径统一'

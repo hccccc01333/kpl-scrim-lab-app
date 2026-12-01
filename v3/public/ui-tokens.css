@@ -1,51 +1,39 @@
-/* Shared by the web workbench and desktop renderer. All dimensions are CSS pixels at 100%. */
-:root {
+/* Workbench design tokens: one source for color, type, spacing, size and depth.
+ * The product retains its fixed light theme. Legacy names are compatibility aliases. */
+:root, :root[data-theme] {
   color-scheme: light;
-  --bg: #f7faff;
-  --paper: #ffffff;
-  --paper-2: #ffffff;
-  --surface: #f5f8fc;
-  --surface-hover: #eef4fb;
-  --sidebar: #f7faff;
-  --selected: #eaf3ff;
-  --text: #1c2b3a;
-  --muted: #5a6b7c;
-  --quiet: #8495a3;
-  --line: #e3eaf2;
-  --line-strong: #cbd8e6;
-  --accent: #1f6fcf;
-  --accent-hover: #185bb0;
-  --accent-ink: #1a5fb4;
-  --accent-text: #ffffff;
-  --soft: #eaf3ff;
-  --focus: #1f6fcf;
-  --success: #18794e;
-  --success-soft: #eaf5ee;
-  --danger: #b64545;
-  --danger-soft: #fbeeee;
-  --warning: #966319;
-  --warning-soft: #fff6e5;
-  --coral: var(--danger);
-  --gold: var(--warning);
-  --ink: #23252d;
-  --ink-text: #f5fafb;
-  --ink-muted: #bbced5;
-  /* 中文优先走系统字体（雅黑 UI / 苹方）：系统字有 Windows 原生微调，
-     小字号比子集化的 Noto Sans SC 清晰；Noto 只兜底没有系统中文的环境。 */
+  --brand-blue: #245dce;
+  --brand-blue-hover: #194baa;
+  --brand-blue-soft: #f1f5fd;
+  --brand-blue-line: #bdcff4;
+  --brand-red: #c73546;
+  --brand-red-soft: #fff4f5;
+  --brand-canvas: #fcfcfd;
+  --brand-paper: #ffffff;
+  --brand-surface: #f4f5f7;
+  --brand-ink: #252832;
+  --brand-muted: #626874;
+  --brand-quiet: #6c727d;
+  --brand-line: #e6e8ed;
+  --brand-line-strong: #8b919d;
+  --brand-shadow: 0 1px 3px rgb(24 27 36 / 3%), 0 8px 24px rgb(24 27 36 / 2.5%);
+  --brand-shadow-pop: 0 8px 20px rgb(24 27 36 / 7%), 0 24px 64px rgb(24 27 36 / 11%);
+
   --font: Manrope, 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
   --sans: var(--font);
-  --serif: 'Celadon Serif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
-  /* 标题与数字统一用正文的无衬线字体：衬线体在表格和密集读数里笔画细、
-     混排中文字重不均，教练看久了吃力。--serif 仍保留给确实需要衬线的封面。 */
   --display-font: var(--font);
-  --mono: 'JetBrains Mono', 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
-  --fs-display: 2.25rem;
-  --fs-title: 1.125rem;
-  --fs-section: 1.125rem;
-  --fs-body: .875rem;
-  --fs-small: .8125rem;
-  --fs-label: .8125rem;
+  --fs-1: .8125rem;
+  --fs-2: .875rem;
+  --fs-3: 1.0625rem;
+  --fs-4: 1.25rem;
+  --fs-5: 1.875rem;
+  --fs-6: 2.25rem;
+  --fs-body: var(--fs-2);
+  --fs-small: var(--fs-1);
+  --fs-label: var(--fs-1);
   --fs-micro: .75rem;
+  --fs-title: var(--fs-3);
+  --fs-section: var(--fs-4);
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -53,71 +41,116 @@
   --sp-5: 24px;
   --sp-6: 32px;
   --sp-7: 48px;
-  --r-sm: 7px;
-  --r-md: 10px;
-  --r-lg: 12px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
   --control-height: 40px;
+  --uplift-target: 40px;
+  --ds-radius-sm: var(--r-sm);
+  --ds-radius: var(--r-md);
+  --ui-radius-sm: var(--r-sm);
+  --ui-radius: var(--r-md);
+  --ui-radius-lg: var(--r-lg);
+  --ui-control-height: var(--control-height);
+  --ui-font-size: var(--fs-body);
+  --ui-leading: 1.6;
+  --ui-page-title-font: var(--font);
+  --ui-page-title-size: var(--fs-5);
+  --ui-h2-size: var(--fs-4);
+  --ui-h3-size: var(--fs-3);
+  --ui-lede-size: var(--fs-2);
+  --ui-danger: var(--brand-red);
+  --ui-danger-soft: var(--brand-red-soft);
+  --ui-info: var(--brand-blue);
+  --ui-info-soft: var(--brand-blue-soft);
+  --ui-shadow: var(--brand-shadow);
+
+  --bg: var(--brand-canvas) !important;
+  --paper: var(--brand-paper) !important;
+  --paper-2: #f8f9fb !important;
+  --surface: var(--brand-surface) !important;
+  --surface-hover: #f2f3f6 !important;
+  --sidebar: #ffffff !important;
+  --selected: var(--brand-blue-soft) !important;
+  --text: var(--brand-ink) !important;
+  --muted: var(--brand-muted) !important;
+  --quiet: var(--brand-quiet) !important;
+  --line: var(--brand-line) !important;
+  --line-strong: var(--brand-line-strong) !important;
+  --accent: var(--brand-blue) !important;
+  --accent-ink: var(--brand-blue) !important;
+  --accent-hover: var(--brand-blue-hover) !important;
+  --soft: var(--brand-blue-soft) !important;
+  --focus: var(--brand-blue) !important;
+  --danger: var(--brand-red) !important;
+  --danger-soft: var(--brand-red-soft) !important;
+  --warning: #8a5a16 !important;
+  --warning-soft: #fff5df !important;
+  --shadow: var(--brand-shadow);
+  --shadow-card: var(--brand-shadow);
+  --shadow-pop: var(--brand-shadow-pop);
+
+  /* 旧名保留以兼容页面，所有取值来自同一组品牌变量。 */
+  --ds-bg: var(--brand-canvas);
+  --ds-surface: var(--brand-paper);
+  --ds-surface-2: #f8f9fb;
+  --ds-surface-3: var(--brand-surface);
+  --ds-gold: var(--brand-blue);
+  --ds-gold-ink: var(--brand-blue);
+  --ds-gold-soft: var(--brand-blue-line);
+  --ds-gold-wash: var(--brand-blue-soft);
+  --ds-ink: var(--brand-ink);
+  --ds-muted: var(--brand-muted);
+  --ds-quiet: var(--brand-quiet);
+  --ds-line: var(--brand-line);
+  --ds-line-2: var(--brand-line-strong);
+  --ds-blue: var(--brand-blue);
+  --ds-blue-wash: var(--brand-blue-soft);
+  --ds-red: var(--brand-red);
+  --ds-red-wash: var(--brand-red-soft);
+  --ds-neg: var(--brand-red);
+  --ds-neg-wash: var(--brand-red-soft);
+  --ds-rail: #ffffff;
+  --ds-rail-2: #f5f6f8;
+  --ds-rail-text: #505661;
+  --ds-rail-muted: #70757f;
+  --ds-rail-line: #eceef2;
+  accent-color: var(--brand-blue);
+}
+
+:root {
+  --mono: 'JetBrains Mono', 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
+  --accent-text: #ffffff;
+  --success: #18794e;
+  --success-soft: #eaf5ee;
+  --ui-success: var(--success);
+  --ui-success-soft: var(--success-soft);
+  --ui-warning: var(--warning);
+  --ui-warning-soft: var(--warning-soft);
   --page-gutter: 40px;
   --sidebar-width: 0px;
-  --header-height: 72px;
+  --header-height: 60px;
   --content: 1560px;
   --topbar: var(--header-height);
   --rail: var(--sidebar-width);
-  --shadow: 0 2px 6px rgb(28 66 104 / 4%);
-  --shadow-card: var(--shadow);
-  --shadow-pop: 0 16px 56px rgb(28 66 104 / 16%);
   --ease: cubic-bezier(.2, .7, .2, 1);
   --duration: 160ms;
   --window-controls: 146px;
   font-family: var(--font);
   font-size: 100%;
 }
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: #15161b;
-  --paper: #191a20;
-  --paper-2: #191a20;
-  --surface: #23252d;
-  --surface-hover: #262831;
-  --sidebar: #111217;
-  --selected: #292b35;
-  --text: #ececf1;
-  --muted: #b4b6c2;
-  --quiet: #9da0af;
-  --line: #2a2c36;
-  --line-strong: #4e5263;
-  --accent: #5b9ff0;
-  --accent-hover: #8fc0f5;
-  --accent-ink: #8fc0f5;
-  --accent-text: #10243a;
-  --soft: #16283f;
-  --focus: #5b9ff0;
-  --success: #85d3aa;
-  --success-soft: #1d3c32;
-  --danger: #f19c9c;
-  --danger-soft: #442c33;
-  --warning: #e9c17e;
-  --warning-soft: #403627;
-  --ink: #111217;
-  --ink-text: #f5fafb;
-  --ink-muted: #bbced5;
-  --shadow: 0 2px 6px rgb(0 0 0 / 10%);
-  --shadow-pop: 0 20px 64px rgb(0 0 0 / 35%);
-}
-
 :root[data-density='compact'] {
   --control-height: 36px;
   --page-gutter: 24px;
   --sp-5: 20px;
   --sp-6: 28px;
 }
-
 @media (max-width: 1100px) {
   :root { --sidebar-width: 0px; --page-gutter: 28px; }
 }
 @media (max-width: 760px) {
   :root { --sidebar-width: 0px; --page-gutter: 16px; --header-height: 60px; }
+  :root, :root[data-theme] { --ui-page-title-size: 1.625rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { --duration: 0s; }

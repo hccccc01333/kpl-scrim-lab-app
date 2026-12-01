@@ -532,6 +532,9 @@ def invalidate_snapshot():
         cache = globals().get(name)
         if cache is not None:
             cache.clear()
+    # 选手榜/英雄榜吃 camp_details 的 60 秒缓存；删除对局后不清它，
+    # 看板会带着已删的局重新落盘，并在新指纹下一直返回旧内容。
+    invalidate_players_cache()
     drop_stamp_caches()
 
 
@@ -1786,7 +1789,8 @@ def grade_rules_set(payload: dict = Body(...)):
             raise HTTPException(status_code=409,
                                 detail='评级规则已被其他人更新，请刷新后再改。')
         incoming = {'schema': grade_rules.SCHEMA, 'revision': current.get('revision'),
-                    'subjects': payload.get('subjects')}
+                    'subjects': payload.get('subjects'),
+                    'viewMetrics': payload.get('viewMetrics', current.get('viewMetrics'))}
         try:
             saved = grade_rules.save(incoming)
         except ValueError as error:
@@ -2882,6 +2886,13 @@ def own_team():
     if DB.is_file():
         try:
             with closing(sqlite3.connect(DB)) as connection:
+                own = connection.execute(
+                    "SELECT value FROM workspace_meta WHERE key='own_team_id'").fetchone()
+                if own and own[0]:
+                    row = connection.execute(
+                        "SELECT id, name FROM teams WHERE id=? AND status='active'", (own[0],)).fetchone()
+                    if row:
+                        return {'id': row[0], 'name': row[1]}
                 if name:
                     row = connection.execute(
                         "SELECT id, name FROM teams WHERE name=? AND status='active' ORDER BY id LIMIT 1",
@@ -3413,9 +3424,11 @@ async def save_opponent_team(request: Request, repo=Depends(repository)):
         raise HTTPException(404, '找不到该场对局')
 
     import opponent_identity
+    import team_clusters
     resolved = opponent_identity.resolve_names(DB)
     names = resolved.get('names') or {}
     aliases = resolved.get('aliases') or {}
+    canonical = resolved.get('canonical') or {}
 
     with sqlite3.connect(DB) as connection:
         connection.execute('CREATE TABLE IF NOT EXISTS match_meta '
@@ -3430,6 +3443,7 @@ async def save_opponent_team(request: Request, repo=Depends(repository)):
 
     # 归属优先级：已建档的回链 > 营地面板归属 > 当前队名/旧名匹配。
     team_id = str(meta.get('opponentTeamId') or '').strip() or str(match.get('opponentTeamId') or '').strip()
+    cluster_id = ''
     if not team_id:
         current = str(match.get('opponent') or meta.get('opponent') or '').strip()
         target = aliases.get(current, current)
@@ -3437,8 +3451,17 @@ async def save_opponent_team(request: Request, repo=Depends(repository)):
             team_id = next((tid for tid, value in names.items() if value == target), '')
         elif current in names.values():
             team_id = next((tid for tid, value in names.items() if value == current), '')
+    if not team_id:
+        try:
+            seq = opponent_identity.game_seq(match)
+            full = opponent_identity.resolve(DB, opponent_identity.camp_dir_for(MATCHES))
+            cluster_id = str((full.get('seqToId') or {}).get(seq) or '')
+            if cluster_id:
+                team_id = str(canonical.get(cluster_id, cluster_id))
+        except Exception:  # noqa: BLE001 - 面板缺失时仍允许按新队名建档
+            cluster_id = ''
 
-    if team_id and team_id in names:
+    if team_id and (team_id in names or (team_id in canonical and canonical.get(team_id) in names)):
         try:
             identity_service.rename_team(DB, team_id, name=name)
         except ValueError as error:
@@ -3450,8 +3473,14 @@ async def save_opponent_team(request: Request, repo=Depends(repository)):
         try:
             if existing:
                 result_id = existing
+                if cluster_id and cluster_id != existing:
+                    team_clusters.save_override(DB, cluster_id, {'mergedInto': existing})
+                    team_clusters._backfill_merged_team_refs(DB, cluster_id, existing)
             else:
                 result_id = identity_service.save_team(DB, name=name, actor='coach')['id']
+                if cluster_id and cluster_id != result_id:
+                    team_clusters.save_override(DB, cluster_id, {'mergedInto': result_id})
+                    team_clusters._backfill_merged_team_refs(DB, cluster_id, result_id)
         except ValueError as error:
             raise HTTPException(400, str(error))
 
@@ -3852,7 +3881,7 @@ _TEAM_BP_CACHE_MAX = 4
 _PLAYERS_BOARD_CACHE = {}
 _PLAYERS_BOARD_CACHE_MAX = 3
 # 身份口径变化（例如补齐 enemy 昵称池）必须让旧磁盘缓存失效。
-_PLAYERS_BOARD_CACHE_VERSION = 3  # v3: 分均经济/输出/承伤统一为 Σ总量÷Σ分钟
+_PLAYERS_BOARD_CACHE_VERSION = 5  # v5: 按 canonical playerId 聚合，昵称不再拆桶
 _PLAYERS_BOARD_DISK = _CACHE_DIR / 'players-board.json'
 
 # 训练台账（按对手归集的排期 + 交手日）同样按营地指纹缓存。
@@ -5709,6 +5738,7 @@ def invalidate_players_cache():
     # 选手档案页走另一套带指纹 key 的看板缓存；只清 _players_cache 时，
     # 改名后档案页最长 60 秒仍按旧游戏名聚合。
     _PLAYERS_BOARD_CACHE.clear()
+    drop_stamp_caches()
 
 
 def _depth_identity_profile():
@@ -5718,25 +5748,39 @@ def _depth_identity_profile():
     昵称。这里把账号映射编译成它认识的 profile 形状，并带一个 DB 指纹让
     facts 缓存跟着失效。
     """
-    accounts = camp_accounts()
+    import identity_canonical
+    try:
+        identity_index = identity_canonical.load_index(DB)
+    except Exception:  # noqa: BLE001
+        identity_index = {'players': {}, 'byPool': {}, 'byRule': {}, 'byAlias': {}}
     home = own_team()
     roster, aliases, enemy_aliases, members = {}, {}, {}, []
-    for info in accounts.values():
-        player_id = str(info.get('playerId') or '')
+    for player_id, info in identity_index.get('players', {}).items():
+        if info.get('status') != 'active':
+            continue
         name = str(info.get('name') or '').strip()
-        if not player_id or not name:
+        if not name:
             continue
         team_name = str(info.get('teamName') or '').strip()
-        own = info.get('teamId') == home['id'] or not team_name \
-            or team_name.startswith('待命名')
+        own = info.get('teamId') == home['id'] or not team_name or team_name.startswith('待命名')
         label = name if own or name.startswith(team_name + '.') else f'{team_name}.{name}'
-        if player_id not in roster:
-            members.append({'id': player_id, 'name': name, 'label': label,
-                            'team': team_name, 'position': info.get('position') or ''})
+        members.append({'id': player_id, 'name': name, 'label': label,
+                        'team': team_name, 'position': info.get('position') or ''})
         roster[player_id] = label
-        nickname = _camp_name(info.get('nickname'))
-        if nickname:
-            (aliases if own else enemy_aliases)[nickname] = player_id
+    for (side, nickname), candidates in identity_index.get('byPool', {}).items():
+        if not candidates:
+            continue
+        top = max(item.get('priority', 0) for item in candidates)
+        owners = {item['playerId'] for item in candidates if item.get('priority', 0) == top}
+        if len(owners) == 1:
+            (enemy_aliases if side == 'enemy' else aliases)[nickname] = next(iter(owners))
+    for (side, _scope, nickname), candidates in identity_index.get('byRule', {}).items():
+        owners = {item['playerId'] for item in candidates}
+        if len(owners) == 1:
+            (enemy_aliases if side == 'enemy' else aliases)[nickname] = next(iter(owners))
+    for side, aliases_for_side in identity_index.get('byAlias', {}).items():
+        for nickname, player_id in aliases_for_side.items():
+            (enemy_aliases if side == 'enemy' else aliases).setdefault(nickname, player_id)
     try:
         stamp = str(DB.stat().st_mtime_ns) if DB.is_file() else ''
     except OSError:
@@ -5762,7 +5806,7 @@ def _panel_games():
         by_seq = opponent_identity.resolve(DB, opponent_identity.camp_dir_for(MATCHES))['bySeq']
     except Exception:  # noqa: BLE001 - 解析失败退回数据包里的手写队名
         by_seq = {}
-    for path in (ROOT / 'data' / 'matches').glob('*.json'):
+    for path in MATCHES.glob('*.json'):
         try:
             body = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
@@ -5800,10 +5844,16 @@ def _camp_records():
     if _players_cache is not None and monotonic() - _players_at <= 60:
         return _players_cache
     from camp_time import camp_times
+    import identity_canonical
     linked = _panel_games()
     accounts = camp_accounts()
+    try:
+        identity_index = identity_canonical.load_index(DB)
+    except Exception:  # noqa: BLE001 - 身份层失败退回账号映射
+        identity_index = None
     games, records = [], []
-    for path in sorted((ROOT / 'data' / 'camp_details').glob('*.json')):
+    # 从当前 DB 推导目录，测试替换 serve.DB 时不会被模块级 DATA_DIR 带偏。
+    for path in sorted((Path(DB).parent / 'camp_details').glob('*.json')):
         try:
             body = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
@@ -5855,18 +5905,22 @@ def _camp_records():
             team_gold = sum(item['gold'] for item in parsed) or 1
             team_damage = sum(item['damage'] for item in parsed) or 1
             team_taken = sum(item['taken'] for item in parsed) or 1
-            for item in parsed:
+            for slot, item in enumerate(parsed):
                 stats = item['stats']
                 nickname = _camp_name(item['basic'].get('roleName'))
                 account_id = str(item['basic'].get('playerId') or '').strip()
                 lane = _CAMP_LANES.get(_camp_number(item['record'].get('position')))
                 hero = (item['record'].get('usedHero') or {}).get('heroName') or ''
-                # 游戏 ID 已经被教练命名过，就直接用真实选手名；否则沿用营地昵称。
+                side = 'own' if camp == own_camp else 'enemy'
+                match_key = game['match'] or f'camp:{path.stem}'
+                identity = identity_canonical.resolve(
+                    identity_index, match_key=match_key, side=side, slot=slot,
+                    account_id=account_id, nickname=nickname, day=day) if identity_index else None
                 mapped = accounts.get(account_id) if account_id else None
-                name = (mapped.get('name') if mapped else '') or nickname
+                canonical_name = (identity and identity.get('name')) or (mapped.get('name') if mapped else '') or nickname
+                name = canonical_name
                 if not name or not lane:
                     continue
-                side = 'own' if camp == own_camp else 'enemy'
                 kills = _camp_number(stats.get('killCnt')) or 0
                 deaths = _camp_number(stats.get('deadCnt')) or 0
                 assists = _camp_number(stats.get('assistCnt')) or 0
@@ -5877,27 +5931,32 @@ def _camp_records():
                     'opponent': opponent, 'map': map_name,
                     'side': side, 'camp': '蓝方' if camp == 1 else '红方',
                     'accountId': account_id, 'nickname': nickname,
-                    'bound': bool(mapped), 'playerId': (mapped or {}).get('playerId') or '',
-                    'teamId': (mapped or {}).get('teamId') or '',
-                    'teamName': (mapped or {}).get('teamName') or '',
+                    'bound': bool(identity or mapped), 'playerId': (identity or {}).get('id') or (mapped or {}).get('playerId') or '',
+                    'identitySource': (identity or {}).get('identitySource') or ('account' if mapped else ''),
+                    'teamId': (identity or {}).get('teamId') or (mapped or {}).get('teamId') or '',
+                    'teamName': (identity or {}).get('teamName') or (mapped or {}).get('teamName') or '',
                     'result': result if side == 'own' else
                               ('loss' if result == 'win' else 'win' if result == 'loss' else 'unknown'),
-                    'name': name, 'hero': hero, 'lane': lane,
+                    'name': name, 'canonicalName': canonical_name,
+                    'label': (identity or {}).get('label') or canonical_name, 'hero': hero, 'lane': lane,
                     'kills': kills, 'deaths': deaths, 'assists': assists,
                     'kda': round((kills + assists) / deaths, 2) if deaths else round(kills + assists, 2),
                     'gold': item['gold'], 'damage': item['damage'], 'taken': item['taken'],
                     'minutes': minutes,  # 聚合口径 Σ总量/Σ分钟，逐局曲线仍用上面的 gpm/dpm/dtpm
                     # 输出两套口径分开存，避免「分均输出」和「输出占比」混用同一个分子。
                     'heroDamage': _camp_number(stats.get('totalHeroHurtCnt')) or 0,
-                    'ctrlTime': _camp_number(stats.get('ctrlTime')) or 0,
+                    'ctrlTime': _camp_number(stats.get('ctrlTime')),
+                    'control': _camp_number(stats.get('ctrlTime')),
                     'towerCnt': _camp_number(stats.get('towerCnt')) or 0,
-                    'monsterCoin': _camp_number(stats.get('monsterCoin')) or 0,
+                    'monsterCoin': _camp_number(stats.get('monsterCoin')),
+                    'jungleGold': _camp_number(stats.get('monsterCoin')),
                     'healCnt': _camp_number(stats.get('healCnt')) or 0,
-                    'cs': _camp_number(stats.get('killSoldier')) or 0,
+                    'cs': _camp_number(stats.get('killSoldier')),
                     'gpm': round(item['gold'] / minutes) if minutes else None,
                     'dpm': round(item['damage'] / minutes) if minutes else None,
                     'hdpm': round((_camp_number(stats.get('totalHeroHurtCnt')) or 0) / minutes) if minutes else None,
-                    'ctrlPerMin': round((_camp_number(stats.get('ctrlTime')) or 0) / minutes, 2) if minutes else None,
+                    'ctrlPerMin': round(_camp_number(stats.get('ctrlTime')) / minutes, 2)
+                                  if minutes and _camp_number(stats.get('ctrlTime')) is not None else None,
                     'dtpm': round(item['taken'] / minutes) if minutes else None,
                     'goldShare': round(item['gold'] / team_gold * 100, 1),
                     'damageShare': round(item['damage'] / team_damage * 100, 1),
@@ -5909,8 +5968,9 @@ def _camp_records():
                 }
                 records.append(row)
                 game[side].append({'name': name, 'hero': hero, 'lane': lane, 'accountId': account_id,
-                                   'nickname': nickname, 'bound': row['bound'],
-                                   'kda': row['kda'], 'gold': item['gold']})
+                                   'nickname': nickname, 'bound': row['bound'], 'playerId': row['playerId'],
+                                   'kda': row['kda'], 'gold': item['gold'],
+                                   'monsterCoin': row['monsterCoin'], 'jungleGold': row['jungleGold']})
         if game['own'] and game['enemy']:
             games.append(game)
     _players_cache = {'games': games, 'records': records}
@@ -5923,6 +5983,20 @@ def _mean_of(values, digits=0):
     if not values:
         return None
     return round(sum(values) / len(values), digits)
+
+
+def _cs_pass_flag(row, rule_doc):
+    """按赛训组分钟标准判断单局补刀是否达标；无标准的分路返回 None。"""
+    import grade_rules
+    lane = str(row.get('lane') or '')
+    table = (rule_doc.get('subjects', {}).get(lane, {}).get('cs', {}).get('minuteStandard')
+             or grade_rules.CS_MINUTE_STANDARDS.get(lane))
+    if not table or row.get('cs') is None or not isinstance(row.get('minutes'), (int, float)) or row['minutes'] <= 0:
+        return None
+    key = grade_rules._minute_standard_key(table, row.get('minutes'))
+    if key is None:
+        return None
+    return 1 if float(row['cs']) >= float(table[key]) else 0
 
 
 def _percentile(values, value):
@@ -5949,6 +6023,7 @@ def _players_board():
     # 本队名单仍只用于 roster；身份索引要覆盖全部战队，否则 matching 保存的
     # 对手选手会在 players-board 里丢掉 memberId，选手档案只能补出空卡。
     all_players = []
+    all_members = []
     members = []
     team_names = {}
     try:
@@ -5956,6 +6031,9 @@ def _players_board():
         workspace = workspace_store.Workspace(DB)
         all_players = [dict(player) for player in workspace.list_players()]
         team_names = {team['id']: team['name'] for team in workspace.list_teams()}
+        all_members = [dict(player, label=player.get('name') or '',
+                            teamName=team_names.get(str(player.get('team_id') or ''), ''))
+                       for player in all_players]
         # 归属战队以选手ID主数据的 team_id 为准。新添加的选手只建了 ID、还没走
         # 过「命名并归队」时 player_accounts 里没有映射，不能因此显示「未归队」。
         members = [dict(player, label=player.get('name') or '',
@@ -5972,6 +6050,8 @@ def _players_board():
             item['position'] = item.get('position') or ''
             item['teamName'] = item.get('teamName') or item.get('team') or team_name
             members.append(item)
+    if not all_members:
+        all_members = [dict(member) for member in members]
     aliases = {str(key): str(value) for key, value in (profile.get('aliases') or {}).items()}
     # 选手 ID 索引也要带 teamName：昵称池 / 匹配规则映射走的是 member_by_id，
     # 只带 team_id 会让档案板里已归队的选手显示成「未归队」。
@@ -6011,18 +6091,32 @@ def _players_board():
             member = member_by_id.get(str(player_id))
             side_key = 'enemy' if str(side) == 'enemy' else 'own'
             if nickname and member:
-                name_to_member[side_key].setdefault(_camp_name(nickname), member)
+                name_to_member[side_key][_camp_name(nickname)] = member
     except sqlite3.Error:
         pass
 
+    import grade_rules
+    rule_doc = grade_rules.load()
+    foe_jungle = {}
+    for game in games:
+        for side, other in (('own', 'enemy'), ('enemy', 'own')):
+            jungler = next((cell for cell in game.get(other) or [] if cell.get('lane') == '打野'), None)
+            value = jungler.get('monsterCoin') if jungler else None
+            for cell in game.get(side) or []:
+                foe_jungle[(game.get('id'), cell.get('accountId') or cell.get('name'))] = value
+
     buckets = {}
     for row in records:
-        bucket = buckets.setdefault((row['side'], row['name']), {
-            'name': row['name'], 'side': row['side'], 'games': 0, 'wins': 0, 'decided': 0,
+        identity_key = str(row.get('playerId') or _camp_name(row.get('name')))
+        bucket = buckets.setdefault((row['side'], identity_key), {
+            'name': row['name'], 'side': row['side'], 'playerId': str(row.get('playerId') or ''),
+            'games': 0, 'wins': 0, 'decided': 0,
             '_kda': [], '_gpm': [], '_dpm': [], '_dtpm': [], '_part': [], '_goldShare': [],
             '_damageShare': [], '_takenShare': [], '_rating': [], 'mvp': 0, '_cs': [],
             '_gold': 0.0, '_damage': 0.0, '_taken': 0.0,
             '_gpmMin': 0.0, '_dpmMin': 0.0, '_dtpmMin': 0.0,
+            '_kills': 0.0, '_deaths': 0.0, '_assists': 0.0, '_ctrlTime': 0.0,
+            '_jungleGold': 0.0, '_enemyJungleGold': [], '_csPassed': 0, '_csValid': 0,
             '_accounts': [], '_nicknames': Counter(),
             'lanes': Counter(), 'heroes': Counter(), 'heroWins': Counter(),
             'heroDecided': Counter(), 'heroRating': defaultdict(list), 'heroKda': defaultdict(list), 'recent': []})
@@ -6036,6 +6130,17 @@ def _players_board():
             if row['result'] == 'win':
                 bucket['wins'] += 1
         bucket['_kda'].append(row['kda'])
+        for total_key, field in (('_kills', 'kills'), ('_deaths', 'deaths'), ('_assists', 'assists'),
+                                 ('_ctrlTime', 'ctrlTime'), ('_jungleGold', 'jungleGold')):
+            if isinstance(row.get(field), (int, float)):
+                bucket[total_key] += row[field]
+        enemy_gold = foe_jungle.get((row.get('gameId'), row.get('accountId') or row.get('name')))
+        if isinstance(enemy_gold, (int, float)):
+            bucket['_enemyJungleGold'].append(enemy_gold)
+        passed = _cs_pass_flag(row, rule_doc)
+        if passed is not None:
+            bucket['_csPassed'] += passed
+            bucket['_csValid'] += 1
         for key, field in (('_gpm', 'gpm'), ('_dpm', 'dpm'), ('_dtpm', 'dtpm'),
                            ('_part', 'participation'), ('_goldShare', 'goldShare'),
                            ('_damageShare', 'damageShare'), ('_takenShare', 'takenShare'),
@@ -6116,8 +6221,8 @@ def _players_board():
     for bucket in buckets.values():
         lane = bucket['lanes'].most_common(1)[0][0] if bucket['lanes'] else ''
         mapped = next((accounts[account] for account in bucket['_accounts'] if account in accounts), None)
-        member = mapped or name_to_member.get(bucket['side'], {}).get(_camp_name(bucket['name']))
-        member_id = (member or {}).get('id') or (member or {}).get('playerId') or None
+        member = member_by_id.get(bucket['playerId']) or mapped or name_to_member.get(bucket['side'], {}).get(_camp_name(bucket['name']))
+        member_id = bucket['playerId'] or (member or {}).get('id') or (member or {}).get('playerId') or None
         players.append({
             'name': bucket['name'], 'lane': lane,
             'laneMix': [{'lane': name, 'games': n} for name, n in bucket['lanes'].most_common()],
@@ -6127,6 +6232,12 @@ def _players_board():
             'teamName': (mapped or {}).get('teamName') or (member or {}).get('teamName') or '',
             'games': bucket['games'], 'wins': bucket['wins'], 'decided': bucket['decided'],
             'winRate': round(bucket['wins'] / bucket['decided'] * 100, 1) if bucket['decided'] else None,
+            'kills': round(bucket['_kills'], 0), 'deaths': round(bucket['_deaths'], 0),
+            'assists': round(bucket['_assists'], 0), 'taken': round(bucket['_taken'], 0),
+            'ctrlTime': round(bucket['_ctrlTime'], 0), 'control': round(bucket['_ctrlTime'], 0),
+            'jungleGold': round(bucket['_jungleGold'], 0),
+            'enemyJungleGoldAvg': mean(bucket['_enemyJungleGold'], 0),
+            'csPassRate': round(bucket['_csPassed'] / bucket['_csValid'] * 100, 1) if bucket['_csValid'] else None,
             'kda': mean(bucket['_kda'], 2), 'gpm': rate(bucket['_gold'], bucket['_gpmMin']),
             'dpm': rate(bucket['_damage'], bucket['_dpmMin']),
             'dtpm': rate(bucket['_taken'], bucket['_dtpmMin']),
@@ -6261,7 +6372,8 @@ def _players_board():
              'unclaimed': [{'name': player['name'], 'games': player['games'], 'lane': player['lane'],
                             'winRate': player['winRate'], 'heroes': [item['hero'] for item in player['heroes'][:3]],
                             'teammates': []} for player in unclaimed[:24]],
-             'identity': {'entries': entries, 'members': members, 'aliases': aliases, 'teamName': team_name},
+             'identity': {'entries': entries, 'members': members, 'allMembers': all_members,
+                          'aliases': aliases, 'teamName': team_name},
              'summary': summary}
     # 认领候选的常见队友：同一批对局里同阵营出场最多的人。
     by_name = {player['name']: player for player in players}
@@ -6424,12 +6536,12 @@ def _player_id_scope(name):
                 if not names:
                     names = {wanted}
                 display = str(target.get('name') or wanted).strip() or wanted
-                return {'display': display, 'names': names, 'member': None,
+                return {'display': display, 'names': names, 'member': None, 'playerId': pid,
                         'board': board, 'opponent': True}
         except sqlite3.Error:
             pass
         return {'display': wanted, 'names': {wanted} if wanted else set(),
-                'member': None, 'board': board}
+                'member': None, 'playerId': '', 'board': board}
     member_id = str(member.get('id') or '')
     names = set()
     for player in board.get('players') or []:
@@ -6442,7 +6554,7 @@ def _player_id_scope(name):
                 names.add(str(nickname))
     if not names:
         names = {wanted}
-    return {'display': wanted, 'names': names, 'member': member, 'board': board}
+    return {'display': wanted, 'names': names, 'member': member, 'playerId': member_id, 'board': board}
 
 
 def _player_detail(name):
@@ -6456,7 +6568,9 @@ def _player_detail(name):
     wanted = {_camp_name(value) for value in scope['names']}
     facts = _camp_records()
     games_all, records = facts['games'], facts['records']
-    mine = [row for row in records if _camp_name(row['name']) in wanted]
+    player_id = str(scope.get('playerId') or '')
+    mine = ([row for row in records if str(row.get('playerId') or '') == player_id]
+            if player_id else [row for row in records if _camp_name(row['name']) in wanted])
     if not mine:
         return {'player': None, 'identity': {}, 'rows': [], 'laneSamples': {},
                 'laneDistributions': {}, 'heroMeta': {}, 'opponents': [],
@@ -6568,6 +6682,8 @@ def _player_detail(name):
                 'hdpm': full.get('hdpm'), 'gpm': full.get('gpm'),
                 'kills': full.get('kills'), 'deaths': full.get('deaths'),
                 'assists': full.get('assists'),
+                'monsterCoin': full.get('monsterCoin'), 'jungleGold': full.get('jungleGold'),
+                'ctrlTime': full.get('ctrlTime'), 'control': full.get('control'),
             })
         return out
 
@@ -6578,6 +6694,8 @@ def _player_detail(name):
         own_side = game.get(side) or []
         foe_side = game.get('enemy' if side == 'own' else 'own') or []
         foe = next((cell for cell in foe_side if cell['lane'] == row['lane']), None)
+        foe_jungler = next((cell for cell in foe_side if cell['lane'] == '打野'), None)
+        foe_jungle_gold = (foe_jungler or {}).get('monsterCoin')
         tag = meta.get(row.get('hero') or '') or {}
         item = dict(row)
         # 逐局事实保留原游戏名供追溯，页面上的名字一律换成选手ID。
@@ -6587,6 +6705,7 @@ def _player_detail(name):
             'duration': game.get('duration'), 'title': game.get('title') or '',
             'match': game.get('match') or '', 'ownCamp': game.get('ownCamp') or '',
             'opponentTeam': game.get('opponent') or '',
+            'enemyJungleGoldAvg': foe_jungle_gold,
             'heroType': tag.get('type') or '', 'heroDefaultLane': tag.get('lane') or '',
             'heroCompat': tag.get('compat') or '', 'caps': tag.get('caps') or [],
             'heroControl': tag.get('control') or 0, 'heroSupport': tag.get('support') or 0,
@@ -7281,8 +7400,8 @@ def _kpl_lane_baseline(league=''):
     """按 KPL 对局算各分路平均；可按赛事过滤，并返回每个指标的有效样本数。"""
     import kpl_bp
 
-    bp_path = ROOT / 'data' / 'kpl' / 'bp_games.jsonl'
-    ext_path = ROOT / 'data' / 'facts' / 'hero_external_stats.json'
+    bp_path = DATA_DIR / 'kpl' / 'bp_games.jsonl'
+    ext_path = DATA_DIR / 'facts' / 'hero_external_stats.json'
     tag_path = ROOT / 'resources' / 'hero_tags.json'
     stamp = max((p.stat().st_mtime_ns for p in (bp_path, ext_path, tag_path) if p.exists()), default=0)
     league = str(league or '').strip()

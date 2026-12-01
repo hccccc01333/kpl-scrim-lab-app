@@ -20,7 +20,7 @@
 import { glyph, deco, plus } from './ui-icons.js';
 
 const DEFAULT_API_BASE = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-const CSS_HREF = new URL('./profiles.css', import.meta.url).href;
+const CSS_HREF = new URL('./profiles.css?v=20261128frame7', import.meta.url).href;
 const SVG_BASE = new URL('./kpl-svg/', import.meta.url).href;
 const LANES = ['对抗路', '打野', '中路', '发育路', '游走'];
 /* 五路本地 SVG：分路段数前的小图标，路径是常量，不接受外部输入。 */
@@ -64,6 +64,16 @@ const nowLocal = () => {
 };
 const dash = (value) => (text(value) === '' ? '<span class="pf-dim">—</span>' : escapeHtml(value));
 const safeIcon = (url) => (/^\/catalog\/icons\/[A-Za-z0-9._/-]+$/.test(String(url || '')) ? String(url) : '');
+/* 长英雄名缩写，沿用 BP 页的写法：元流之子(坦克) → 元坦；完整名留在 title / aria-label。 */
+const HERO_FORM_ABBR = { '坦克': '坦', '辅助': '辅', '射手': '射', '法师': '法', '刺客': '刺' };
+const shortHeroName = (name) => {
+  const raw = String(name ?? '');
+  const match = raw.match(/^(.+?)[(（]([^)）]+)[)）]$/);
+  if (!match) return raw;
+  const base = match[1].trim();
+  const form = HERO_FORM_ABBR[match[2].trim()] || match[2].trim().slice(0, 1);
+  return base === '元流之子' ? `元${form}` : `${base}·${form}`;
+};
 /** 空态的淡金人物大图标（glyph 默认 aria-hidden，文字仍由调用方保留）。 */
 const emptyIcon = (size = 26) => glyph('players', { size, cls: 'pf-empty-icon' });
 
@@ -315,9 +325,10 @@ export function createProfilesPage(h = {}) {
   function heroChip(id, power, index) {
     const hero = heroById(id);
     const src = hero ? safeIcon(hero.icon) : '';
+    const name = hero?.name || String(id);
     return `<span class="pf-hero-chip">
-      ${src ? `<img src="${esc(src)}" alt="" width="26" height="26" loading="lazy">` : `<span class="pf-hero-initial">${esc((hero?.name || String(id)).slice(0, 1))}</span>`}
-      <span class="pf-hero-chip-name">${esc(hero?.name || id)}</span>
+      ${src ? `<img src="${esc(src)}" alt="" width="26" height="26" loading="lazy">` : `<span class="pf-hero-initial">${esc(name.slice(0, 1))}</span>`}
+      <span class="pf-hero-chip-name" title="${esc(name)}">${esc(shortHeroName(name))}</span>
       <label class="pf-visually-hidden" for="pf-power-${index}">战力</label>
       <input id="pf-power-${index}" type="number" min="0" step="1" inputmode="numeric"
              data-pf-hero-power="${esc(id)}" value="${esc(power ?? '')}" aria-label="${esc(hero?.name || id)} 战力">
@@ -327,9 +338,9 @@ export function createProfilesPage(h = {}) {
 
   function heroOption(hero, selected) {
     return `<button type="button" class="pf-hero-option${selected ? ' is-selected' : ''}"
-        data-pf-hero-toggle="${esc(hero.id)}" aria-pressed="${selected}">
+        data-pf-hero-toggle="${esc(hero.id)}" aria-pressed="${selected}" title="${esc(hero.name)}" aria-label="${esc(hero.name)}">
       ${hero.icon ? `<img src="${esc(hero.icon)}" alt="" width="34" height="34" loading="lazy">` : `<span class="pf-hero-initial">${esc(hero.name.slice(0, 1))}</span>`}
-      <span>${esc(hero.name)}</span>
+      <span>${esc(shortHeroName(hero.name))}</span>
     </button>`;
   }
 
@@ -342,7 +353,11 @@ export function createProfilesPage(h = {}) {
       const src = hero ? safeIcon(hero.icon) : '';
       const label = hero?.name || id;
       const shown = text(value) !== '' ? esc(value) : '<span class="pf-dim">—</span>';
-      return `<span class="pf-mini-hero" title="${esc(label)} 战力 ${text(value) !== '' ? esc(value) : '未录入'}">${src ? `<img src="${esc(src)}" alt="" width="18" height="18" loading="lazy">` : ''}<b>${esc(label)}</b> ${shown}</span>`;
+      /* 没有目录头像时也要有圆形头像位，避免只剩一串裸文字（如元流之子各形态）。 */
+      const avatar = src
+        ? `<img src="${esc(src)}" alt="" width="24" height="24" loading="lazy">`
+        : `<span class="pf-mini-hero-avatar" aria-hidden="true">${esc(String(label).slice(0, 1))}</span>`;
+      return `<span class="pf-mini-hero" title="${esc(label)} 战力 ${text(value) !== '' ? esc(value) : '未录入'}">${avatar}<b>${esc(shortHeroName(label))}</b> ${shown}</span>`;
     });
     if (entries.length > 4) parts.push(`<span class="pf-dim">+${entries.length - 4}</span>`);
     return parts.join('');
@@ -382,12 +397,9 @@ export function createProfilesPage(h = {}) {
   /* ── 骨架与局部刷新 ────────────────────────────────────────────── */
   function html() {
     if (embedded) {
+      /* 嵌入本队页时不再单独出一行标题：标题与动作统一放在下方 pf-section-head，
+         否则页面上会出现两个「本队选手档案」。 */
       return `<div class="pf-page pf-page-embedded">
-        <header class="pf-head pf-head-embedded">
-          <div class="pf-head-top"><div><h2>${glyph('players', { size: 20 })}本队选手档案</h2></div>
-            <button type="button" class="control" data-pf-reload>${icon('refresh') || glyph('refresh', { size: 18 })}<span data-pf-reload-label>刷新</span></button>
-          </div>
-        </header>
         <p class="pf-notice" data-pf-notice role="status" aria-live="polite" hidden></p>
         <div data-pf-body></div>
       </div>
@@ -535,7 +547,9 @@ export function createProfilesPage(h = {}) {
     if (embedded) {
       return `<section class="pf-section pf-section-embedded">
         <div class="pf-section-head"><div><h2>${glyph('players', { size: 20 })}本队选手档案</h2></div>
-          <div class="pf-head-actions">${viewSwitch}
+          <div class="pf-head-actions">
+            <button type="button" class="control" data-pf-reload>${icon('refresh') || glyph('refresh', { size: 18 })}<span data-pf-reload-label>刷新</span></button>
+            ${viewSwitch}
             <button type="button" class="control" data-pf-import-own>${glyph('players', { size: 18 })}从选手分析导入</button>
             <button type="button" class="primary" data-pf-add-own>${plus({ size: 18 })}新增本队选手</button>
           </div></div>

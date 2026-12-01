@@ -74,7 +74,7 @@ assert.equal(targetKind({ hero: '瑶', lane: '游走', archetype: '保护辅' },
 assert.equal(targetKind({ hero: '张良', lane: '中路', archetype: '工具人' }, [firstA[0]]), 'other');
 assert.equal(targetKind({ hero: '海月', lane: '中路', archetype: '法刺' }, []), 'unknown');
 
-/* 4. P1 → R2 Ban → P2 条件路径按来源英雄累计，不覆盖前一条样本。 */
+/* 4. 一抢 → 二ban → 二抢 条件路径按来源英雄累计，不覆盖前一条样本。 */
 const conditional = buildConditional(games, 'p1-r2');
 const zhao = conditional.rows.find((row) => row.key === '赵云');
 assert.ok(zhao);
@@ -89,7 +89,7 @@ assert.equal(buildFingerprint(coreTwo).loss.length, 1);
 const firstZhao = filterByCondition(games, { type: 'firstPickHero', value: '赵云' });
 assert.equal(firstZhao.length, 3);
 
-/* 6. 第一轮与第二轮末段响应使用各自阶段，不拿所有 Ban 去配首抢。 */
+/* 6. 一ban→一抢 与 二ban→二抢 末段响应使用各自阶段，不拿所有 ban 去配一抢。 */
 const r1 = buildConditional(games, 'r1-p1');
 const r2 = buildConditional(games, 'r2-p2');
 assert.ok(r1.rows.length >= 2);
@@ -107,7 +107,57 @@ parallel.draft.events = [ev(1, 'ban', 'ban', 'own', '盾山', '游走', '保护�
 assert.equal(trajectoryOf(parallel)[0].events[0].parallel, true);
 assert.equal(buildConditional([parallel], 'p1-r2').rows.length, 0);
 
-/* 8. 空样本不造结论。 */
+/* 8. 18 手全量：每个阶段取双方全部手，不再只取第 1 手。 */
+const win = fingerprint.winData;
+assert.deepEqual(win.firstBanHeroes.map((row) => row.key).sort(), ['张良', '海月']);
+assert.deepEqual(win.firstPickHeroes.map((row) => row.key).sort(), ['吕布', '张飞', '赵云']);
+assert.equal(win.firstPickHeroes.every((row) => row.count === 1), true);
+assert.equal(filterByCondition(games, { type: 'firstBanHero', value: '海月' }).length, 3);
+
+/* 9. 分布与下钻同口径：二抢第 2 手也能被筛到，不会只认第 1 手。 */
+const twoPicks = makeGame({
+  result: true, first: firstA.slice(0, 1),
+  second: [{ hero: '貂蝉', lane: '中路', archetype: '法刺' }, { hero: '影', lane: '发育路', archetype: '游射' }],
+});
+assert.deepEqual(buildFingerprint([twoPicks]).winData.secondPickHeroes.map((row) => row.key).sort(), ['影', '貂蝉']);
+assert.equal(filterByCondition([twoPicks], { type: 'secondPickHero', value: '影' }).length, 1);
+assert.equal(filterByCondition([twoPicks], { type: 'secondPickHero', value: '貂蝉' }).length, 1);
+
+/* 10. 覆盖率：只有凑齐 18 手的局才计入完整样本。 */
+const fullGame = makeGame({ result: true });
+fullGame.draft.events.push(
+  ev(5, 'pick1', 'pick', 'enemy', '赵云', '打野', '战野'),
+  ev(6, 'pick1', 'pick', 'own', '张飞', '游走', '保护辅'),
+  ev(7, 'pick1', 'pick', 'own', '廉颇', '对抗路', '坦边'),
+  ev(8, 'pick1', 'pick', 'enemy', '女娲', '中路', '法刺'),
+  ev(9, 'pick1', 'pick', 'enemy', '敖隐', '发育路', '呆射'),
+  ev(10, 'pick1', 'pick', 'own', '孙膑', '游走', '功能辅'),
+  ev(11, 'ban2', 'ban', 'own', '澜', '打野', '战野'),
+  ev(12, 'ban2', 'ban', 'enemy', '杨戬', '对抗路', '战边'),
+  ev(13, 'ban2', 'ban', 'own', '大司命', '对抗路', '战边'),
+  ev(14, 'ban2', 'ban', 'enemy', '东皇太一', '游走', '开团辅'),
+  ev(15, 'pick2', 'pick', 'own', '项羽', '对抗路', '坦边'),
+  ev(16, 'pick2', 'pick', 'enemy', '狄仁杰', '发育路', '游射'),
+  ev(17, 'pick2', 'pick', 'enemy', '影', '发育路', '游射'),
+  ev(18, 'pick2', 'pick', 'own', '哪吒', '对抗路', '战边'),
+);
+assert.equal(buildFingerprint([fullGame]).full, 1);
+assert.equal(buildFingerprint(games).full, 0);
+
+/* 11. 18 手逐手：第 1 手和第 3 手不混算，阵营按实际记录。 */
+const hands = fingerprint.winData.hands;
+assert.equal(hands.length, 18);
+assert.equal(hands[0].heroes[0].key, '盾山');
+assert.equal(hands[1].heroes[0].key, '张良');
+assert.equal(hands[2].heroes[0].key, '庄周');
+assert.equal(hands[3].heroes[0].key, '海月');
+assert.equal(hands[0].sides.own, 1);
+assert.equal(hands[1].sides.enemy, 1);
+assert.equal(filterByCondition(games, { type: 'hand', value: '4|hero|海月' }).length, 3);
+assert.equal(filterByCondition(games, { type: 'hand', value: '1|hero|海月' }).length, 0);
+assert.equal(buildFingerprint([fullGame]).winData.hands.every((h) => h.n === 1), true);
+
+/* 12. 空样本不造结论。 */
 assert.equal(buildFingerprint([]).known.length, 0);
 assert.equal(buildConditional([], 'p1-r2').rows.length, 0);
 

@@ -25,6 +25,15 @@ export const RULES_CENTER_ROUTE = 'rules';   // hash 路由：#rules
 
 const DEFAULT_API_BASE = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const LANES = ['对抗路', '打野', '中路', '发育路', '游走'];
+/* 五路 12 类：与 hero_archetypes.py 的 LANE_ARCHETYPES 同口径。
+   编辑器只给这一路允许的选项，不再让「对抗路 + 保护辅」这种错配混进数据。 */
+const LANE_TYPES = {
+  对抗路: ['战边', '坦边'],
+  打野: ['刺野', '战野', '坦野'],
+  中路: ['工具人', '法刺'],
+  发育路: ['游射', '呆射'],
+  游走: ['开团辅', '保护辅', '功能辅'],
+};
 const CENTER_LABEL = '赛训规则中心';
 const MISC_GROUPS = ['异常判定规则', '指标口径', '风格标签体系', '自定义'];
 const STRENGTHS = ['强', '中', '弱'];
@@ -279,14 +288,16 @@ export function createRulesCenter(h = {}) {
     return [...new Set([...names, ...tagged])].filter(Boolean)
       .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
   }
-  function heroTypes() {
-    const fromDoc = docOf('hero_tags').heroes || {};
-    const values = new Set();
-    for (const hero of Object.values(fromDoc)) {
-      if (text(hero.defaultType)) values.add(text(hero.defaultType));
-      for (const value of Object.values(hero.lanes || {})) if (text(value)) values.add(text(value));
-    }
-    return [...values].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+  /* 类型下拉：分路定了就只列这一路的 2~3 类；没定分路时按五路分组列全 12 类。
+     原值若不属该路，额外保留一条并标出来，避免换分路时悄悄改掉已有数据。 */
+  function typeOptionsHtml(lane, value, emptyLabel = '未标注') {
+    const allowed = lane ? (LANE_TYPES[lane] || []) : Object.values(LANE_TYPES).flat();
+    const groups = lane ? [[lane, allowed]] : LANES.map((l) => [l, LANE_TYPES[l]]);
+    const body = groups.map(([name, list]) => `<optgroup label="${esc(name)}">${list
+      .map((v) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(v)}</option>`).join('')}</optgroup>`).join('');
+    const stale = value && !allowed.includes(value)
+      ? `<option value="${esc(value)}" selected>${esc(value)}（原值，不属该分路）</option>` : '';
+    return `<option value="">${esc(emptyLabel)}</option>${body}${stale}`;
   }
   function poolRows() { return [...(state.comboPool?.pairs || []), ...(state.comboPool?.trios || [])]; }
   function comboNames() {
@@ -653,22 +664,19 @@ export function createRulesCenter(h = {}) {
 
   function heroTagBody(name, hero = {}) {
     const dims = docOf('hero_tags').capabilityDims || [];
-    const meta = docOf('hero_tags')._rulesMeta || {};
-    const types = heroTypes();
     return `<div class="rc-grid2">
         <label>英雄名 <input type="text" data-f="name" value="${esc(name)}" required></label>
         <label>英雄 ID <input type="number" data-f="id" value="${esc(hero.id || '')}"></label>
         <label>默认分路 <select data-f="defaultLane">${['', ...LANES].map((l) => `<option value="${esc(l)}"${(hero.defaultLane || '') === l ? ' selected' : ''}>${esc(l || '未标注')}</option>`).join('')}</select></label>
-        <label>默认类型（五路 12 类） <input type="text" data-f="defaultType" list="${uid}-types" value="${esc(hero.defaultType)}" placeholder="如 野核 / 工具人法师"></label>
+        <label>默认类型（按默认分路选） <select data-f="defaultType">${typeOptionsHtml(hero.defaultLane, text(hero.defaultType))}</select></label>
         <label>兼容定位 / 通俗叫法 <input type="text" data-f="compat" value="${esc(hero.compat)}"></label>
       </div>
       <fieldset><legend>分路 → 类型（该英雄可打的分路）</legend><div class="rc-grid2">
-        ${LANES.map((lane) => `<label>${esc(lane)} <input type="text" data-f-lane="${esc(lane)}" list="${uid}-types" value="${esc(hero.lanes?.[lane] || '')}" placeholder="留空=不可打"></label>`).join('')}
+        ${LANES.map((lane) => `<label>${esc(lane)} <select data-f-lane="${esc(lane)}">${typeOptionsHtml(lane, text(hero.lanes?.[lane]), '不可打（留空）')}</select></label>`).join('')}
       </div></fieldset>
       <fieldset><legend>能力矩阵（勾选 = 1，原 schema 19 维）</legend><div class="rc-check-grid">
         ${dims.map((dim) => `<label class="rc-check"><input type="checkbox" data-f-dim="${esc(dim)}"${hero.matrix?.[dim] ? ' checked' : ''}> ${esc(dim)}</label>`).join('') || '<span class="rc-muted">该文档没有 capabilityDims</span>'}
-      </div></fieldset>
-      ${datalistHtml(`${uid}-types`, types)}`;
+      </div></fieldset>`;
   }
 
   function addEntry(kind, sub = '') {
@@ -937,6 +945,12 @@ export function createRulesCenter(h = {}) {
     const size = event.target.closest('[data-rc-size-filter]');
     const lane = event.target.closest('[data-rc-hero-lane]');
     if (lane) { state.heroLane = lane.value; paintHeroTags(); }
+    /* 弹窗里的默认分路一改，默认类型跟着换成这一路允许的选项。 */
+    const defaultLane = event.target.closest('[data-rc-dialog-form] [data-f="defaultLane"]');
+    if (defaultLane) {
+      const typeSel = defaultLane.closest('form').querySelector('[data-f="defaultType"]');
+      if (typeSel) typeSel.innerHTML = typeOptionsHtml(defaultLane.value, '');
+    }
   }
   function onKeydown(event) {
     if (!event.target.closest('[data-rc-tab]')) return;
@@ -979,8 +993,12 @@ export function createRulesCenter(h = {}) {
     const saveBtn = `<button type="button" class="primary" data-rc-save="${kind}" aria-describedby="${uid}-save-state-${kind}" disabled>${glyph('pick', { size: 18 })}保存更改</button>`;
     const snapBtn = `<button type="button" class="control" data-rc-snapshot="${kind}" title="把整份${KIND_META[kind].label}存到当前赛事快照">${glyph('export', { size: 18 })}存为当前赛事快照</button>`;
     const reloadBtn = `<button type="button" class="control" data-rc-reload="${kind}">${glyph('refresh', { size: 18 })}重新读取</button>`;
-    const readActions = `<div class="rc-read-actions" role="group" aria-label="读取操作">${reloadBtn}${kind === 'hero_tags' ? '<span class="rc-count" data-rc-hero-count></span>' : ''}</div>`;
-    const commitActions = `<div class="rc-save-actions" role="group" aria-label="保存与快照">${saveState}${snapBtn}${saveBtn}</div>`;
+    /* 状态独立成一块，按钮按「读取 / 保存」两组排在同一行，
+       不再让状态文案夹在按钮中间把工具栏挤散。 */
+    const count = kind === 'hero_tags' ? '<span class="rc-count" data-rc-hero-count></span>' : '';
+    const status = `<div class="rc-panel-status">${count}${count ? '<i aria-hidden="true">·</i>' : ''}${saveState}</div>`;
+    const readActions = `<div class="rc-read-actions" role="group" aria-label="读取操作">${reloadBtn}</div>`;
+    const commitActions = `<div class="rc-save-actions" role="group" aria-label="保存与快照">${snapBtn}${saveBtn}</div>`;
     // search 不在 glyph 白名单：沿用外壳注入的 icon('search')，外壳未提供时退化为纯文字输入框。
     const search = (placeholder) => `<search class="rc-search"><label class="visually-hidden" for="${uid}-search-${tab.key}">搜索${esc(meta.label)}</label>
       ${icon('search')}
@@ -988,7 +1006,7 @@ export function createRulesCenter(h = {}) {
     if (kind === 'hero_tags') {
       return `<section class="section">
         <div class="section-heading"><div><h2>英雄标签（五路 12 类，可直接编辑）</h2></div>
-          <div class="rc-panel-actions">${readActions}${commitActions}</div></div>
+          <div class="rc-panel-actions" role="toolbar" aria-label="规则操作" focusgroup="toolbar wrap">${status}${readActions}${commitActions}</div></div>
         <div class="rc-filter">${search('按英雄名 / 类型搜索')}
           <label>分路 <select data-rc-hero-lane>${['全部', ...LANES].map((l) => `<option${state.heroLane === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
           <button type="button" class="primary" data-rc-add="hero_tags">${plus({ size: 18 })} 新增英雄</button></div>
@@ -1012,7 +1030,7 @@ export function createRulesCenter(h = {}) {
         </details>`;
       return `<section class="section">
         <div class="section-heading"><div><h2>克制关系</h2></div>
-          <div class="rc-panel-actions">${readActions}${commitActions}</div></div>
+          <div class="rc-panel-actions" role="toolbar" aria-label="规则操作" focusgroup="toolbar wrap">${status}${readActions}${commitActions}</div></div>
         <div class="rc-subtabs" role="group" aria-label="克制关系子表">
           ${COUNTER_SUBS.map((s) => `<button type="button" class="rc-subtab" data-rc-counter-sub="${s.key}" aria-pressed="${state.counterSub === s.key}">${glyph(s.key === 'hero' ? 'heroes' : 'bp', { size: 18 })}${esc(s.label)}</button>`).join('')}
         </div>
@@ -1032,7 +1050,7 @@ export function createRulesCenter(h = {}) {
     }
     return `<section class="section">
       <div class="section-heading"><div><h2>其他规则（异常判定 / 指标口径 / 风格标签）</h2></div>
-        <div class="rc-panel-actions">${readActions}${commitActions}</div></div>
+        <div class="rc-panel-actions" role="toolbar" aria-label="规则操作" focusgroup="toolbar wrap">${status}${readActions}${commitActions}</div></div>
       <div class="rc-filter">${search('按分类 / 键 / 值搜索')}<button type="button" class="primary" data-rc-add="misc">${plus({ size: 18 })} 新增条目</button></div>
       <div class="rc-table-wrap" tabindex="0" role="region" aria-labelledby="${uid}-cap-misc">
         <table class="rc-table"><caption id="${uid}-cap-misc" class="visually-hidden">其他规则表</caption>

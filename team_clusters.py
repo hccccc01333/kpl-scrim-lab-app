@@ -539,12 +539,17 @@ def rename_team(db_path, key, name=None, coach=None, *, sync_workspace=True):
     cleaned_name = clean_name(name) if name is not None else None
     cleaned_coach = clean_name(coach) if coach is not None else None
     previous = _previous_name(db_path, str(key)) if cleaned_name else ''
-    body = save_override(db_path, key, {'name': cleaned_name, 'coach': cleaned_coach})
+    import opponent_identity
+    override = load_overrides(db_path).get(str(key)) or {}
+    kept_aliases = opponent_identity.drop_alias(override.get('aliases'), previous, cleaned_name or '')
+    body = save_override(db_path, key, {'name': cleaned_name, 'coach': cleaned_coach,
+                                        'aliases': kept_aliases})
     if sync_workspace and (cleaned_name or cleaned_coach is not None):
         from workspace_store import Workspace
         workspace = Workspace(db_path).ensure_schema()
         if cleaned_name:
-            workspace.upsert_team(key, name=cleaned_name, coach=cleaned_coach, source='manual')
+            workspace.upsert_team(key, name=cleaned_name, coach=cleaned_coach,
+                                  aliases=kept_aliases, source='manual')
         elif cleaned_coach is not None:
             existing = next((team for team in workspace.list_teams(include_archived=True)
                              if team['id'] == key), None)
@@ -552,6 +557,7 @@ def rename_team(db_path, key, name=None, coach=None, *, sync_workspace=True):
                 workspace.upsert_team(key, name=existing['name'], coach=cleaned_coach, source='manual')
     # 改名不保留旧名：旧名堆在别名表里越攒越多，反而制造重名和串线。
     # 文本引用由 identity_service 的 _sync_team_name_refs 直接换成新名。
+    opponent_identity.clear_cache()
     return body
 
 
@@ -562,41 +568,17 @@ def _backfill_merged_team_refs(db_path, source, target):
     仍指着旧 id，训练台账/简报/匹配页会把这些局判成「未指定对手」。
     """
     source, target = str(source), str(target)
-    with closing(sqlite3.connect(db_path)) as connection:
-        for table, column in (('schedules', 'opponent_team_id'),
-                              ('training_series', 'opponent_team_id'),
-                              ('match_records', 'enemy_team_id')):
-            try:
-                connection.execute(
-                    f'UPDATE {table} SET {column}=? WHERE {column}=?', (target, source))
-            except sqlite3.Error:
-                pass
-        for table, key_col, path in (('match_meta', 'match_key', ('opponentTeamId',)),
-                                     ('channels', 'id', ('match', 'opponentTeamId'))):
-            try:
-                rows = connection.execute(f'SELECT {key_col}, body FROM {table}').fetchall()
-            except sqlite3.Error:
-                continue
-            for key, body in rows:
-                try:
-                    doc = json.loads(body)
-                except (TypeError, ValueError):
-                    continue
-                node = doc
-                changed = False
-                try:
-                    for part in path[:-1]:
-                        node = node[part]
-                except (KeyError, TypeError):
-                    continue
-                if isinstance(node, dict) and node.get(path[-1]) == source:
-                    node[path[-1]] = target
-                    changed = True
-                if changed:
-                    connection.execute(
-                        f'UPDATE {table} SET body=? WHERE {key_col}=?',
-                        (json.dumps(doc, ensure_ascii=False), key))
+    from workspace_store import Workspace
+    connection = Workspace(db_path).connect()
+    try:
+        connection.execute('BEGIN IMMEDIATE')
+        Workspace._remap_team_refs(connection, source, target)
         connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def merge_team(db_path, source, target, *, sync_workspace=True):
@@ -605,13 +587,17 @@ def merge_team(db_path, source, target, *, sync_workspace=True):
         raise ValueError('合并来源和目标不能相同')
     source_name = _previous_name(db_path, str(source))
     target_name = _previous_name(db_path, str(target))
-    body = save_override(db_path, source, {'mergedInto': target})
     if sync_workspace:
+        # 先在工作区库里完成校验与改挂；只有成功后才写聚类覆盖层。
+        # 顺序反过来的话，合并失败会留下指向不存在目标的 mergedInto。
         from workspace_store import Workspace
-        Workspace(db_path).ensure_schema().merge_teams(source, target)
-        _backfill_merged_team_refs(db_path, source, target)
+        Workspace(db_path).ensure_schema().merge_teams(
+            source, target, allow_cluster_source=True, allow_cluster_target=True)
+    body = save_override(db_path, source, {'mergedInto': target})
     if source_name and source_name != target_name:
         record_alias(db_path, target, source_name, target_name)
+    import opponent_identity
+    opponent_identity.clear_cache()
     return body
 
 
@@ -898,10 +884,8 @@ def _list_teams(panels, db_path, own_name='') -> dict:
         canonical = opponent_identity.resolve_names(db_path)['canonical']
     except Exception:  # noqa: BLE001 - 解析不可用时退回单层合并
         canonical = {}
-    for key, override in overrides.items():
-        target = str(override.get('mergedInto') or '')
-        if target:
-            target = canonical.get(target, target)
+    for key, target in canonical.items():
+        target = str(target or '')
         if target and target in clusters and key in clusters and target != key:
             host = clusters[target]
             guest = clusters[key]
@@ -1529,14 +1513,16 @@ def account_team_index(camp_dir, db_path) -> dict:
     所以不走 list_teams 那套完整指标计算。
     """
     overrides = load_overrides(db_path)
+    try:
+        import opponent_identity
+        canonical = opponent_identity.resolve_names(db_path)['canonical']
+    except Exception:  # noqa: BLE001
+        canonical = {}
     index = {}
     panels = load_panels(camp_dir)
     key_of = cluster_key_of(db_path, panels)
     for panel in panels:
-        team_id = key_of(panel)
-        merged = overrides.get(team_id, {}).get('mergedInto')
-        if merged:
-            team_id = merged
+        team_id = canonical.get(key_of(panel), key_of(panel))
         for player in panel['enemy_roster']:
             if player['id']:
                 index.setdefault(player['id'], team_id)

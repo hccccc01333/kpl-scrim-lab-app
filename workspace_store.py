@@ -18,7 +18,7 @@ import json
 import sqlite3
 import time
 import uuid
-from datetime import date as _date, datetime as _datetime
+from datetime import date as _date, datetime as _datetime, timedelta as _timedelta
 from pathlib import Path
 
 SCHEMA = """
@@ -120,10 +120,12 @@ CREATE TABLE IF NOT EXISTS player_nickname_pool (
   confidence TEXT NOT NULL DEFAULT 'medium',
   seen_at TEXT,
   created_at REAL NOT NULL,
+  rule_id TEXT,
   UNIQUE(side, nickname, account_id)
 );
 CREATE INDEX IF NOT EXISTS idx_nickname_pool_player ON player_nickname_pool(player_id);
 CREATE INDEX IF NOT EXISTS idx_nickname_pool_nick ON player_nickname_pool(nickname, side);
+CREATE INDEX IF NOT EXISTS idx_nickname_pool_rule ON player_nickname_pool(rule_id);
 
 /* 匹配规则集：游戏名 → 选手 ID 的确定映射。own 用 scope=''；
    enemy 用 scope=对手战队 id，换队/换人靠「异常」交教练改，不静默覆盖。 */
@@ -634,28 +636,51 @@ class Workspace:
                     connection.execute('DROP TABLE match_rosters_old_pk')
             except sqlite3.Error as error:
                 self.schema_warnings.append(f'match_rosters 主键迁移: {error}')
-            # 一次性清理：老版本删队只把 teams 标 archived，覆盖层/规则/昵称池
-            # 还留着记录，导致删完后战队档案仍从缓存里复活。
+            # 规则镜像需要可追溯的 rule_id；旧库只加列，不删除既有证据。
             try:
-                archived = [row[0] for row in connection.execute(
-                    "SELECT id FROM teams WHERE status='archived'")]
-                for team_id in archived:
-                    for sql, params in (
-                        ('DELETE FROM team_clusters WHERE key=?', (team_id,)),
-                        ('DELETE FROM matching_rules WHERE team_id=? OR scope=?',
-                         (team_id, team_id)),
-                    ):
-                        try:
-                            connection.execute(sql, params)
-                        except sqlite3.Error:
-                            pass
+                pool_cols = {row[1] for row in connection.execute(
+                    'PRAGMA table_info(player_nickname_pool)')}
+                if pool_cols and 'rule_id' not in pool_cols:
+                    connection.execute('ALTER TABLE player_nickname_pool ADD COLUMN rule_id TEXT')
+                connection.execute(
+                    'CREATE INDEX IF NOT EXISTS idx_nickname_pool_rule ON player_nickname_pool(rule_id)')
+            except sqlite3.Error as error:
+                self.schema_warnings.append(f'昵称池规则列迁移: {error}')
+            # 合并边必须比覆盖层活得久：老版本会在下一次 ensure_schema 删除
+            # archived 源的 team_clusters，导致 mergedInto 断链。这里先从
+            # change_log/存活覆盖层恢复 team_aliases，再清理真正删除的队。
+            try:
+                merge_edges = {}
+                for row in connection.execute(
+                        "SELECT entity_id, new_value FROM change_log "
+                        "WHERE entity_type='team' AND field='mergedInto'"):
+                    if row[0] and row[1]:
+                        merge_edges[str(row[0])] = str(row[1])
+                try:
+                    cluster_rows = connection.execute('SELECT key, body FROM team_clusters').fetchall()
+                except sqlite3.Error:
+                    cluster_rows = []
+                for row in cluster_rows:
+                    body = _loads(row['body'], {})
+                    if body.get('mergedInto'):
+                        merge_edges[str(row['key'])] = str(body['mergedInto'])
+                for source, target in merge_edges.items():
+                    connection.execute(
+                        'INSERT INTO team_aliases(old_id, team_id, created_at) VALUES(?,?,?) '
+                        'ON CONFLICT(old_id) DO UPDATE SET team_id=excluded.team_id',
+                        (source, target, time.time()))
+                    connection.execute(
+                        'UPDATE matching_rules SET team_id=?, scope=? WHERE team_id=? OR scope=?',
+                        (target, target, source, source))
                     try:
-                        player_ids = [row[0] for row in connection.execute(
-                            'SELECT id FROM players WHERE team_id=?', (team_id,))]
-                        for player_id in player_ids:
-                            connection.execute(
-                                'DELETE FROM player_nickname_pool WHERE player_id=?',
-                                (player_id,))
+                        existing = connection.execute(
+                            'SELECT body FROM team_clusters WHERE key=?', (source,)).fetchone()
+                        body = _loads(existing['body'], {}) if existing else {}
+                        body['mergedInto'] = target
+                        connection.execute(
+                            'INSERT INTO team_clusters(key, body, updated_at) VALUES(?,?,?) '
+                            'ON CONFLICT(key) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at',
+                            (source, json.dumps(body, ensure_ascii=False), time.time()))
                     except sqlite3.Error:
                         pass
             except sqlite3.Error as error:
@@ -815,22 +840,168 @@ class Workspace:
         item['placeholder'] = is_placeholder_team(item.get('name'))
         return item
 
-    def merge_teams(self, source_id, target_id, *, actor=None):
-        """合并战队：源队归档，主数据里仍挂在源队的选手改挂目标队。
+    @staticmethod
+    def _remap_team_refs(connection, source_id, target_id):
+        """把权威表里的源战队 ID 指到目标；原始面板/对局包不改。"""
+        source_id, target_id = str(source_id), str(target_id)
 
-        只动 players.team_id（教练登记的当前归属）；营地逐局面板里的历史出场
-        一个字节都不改。选手真的转会到别的队，由教练在「对手归属」里改挂，
-        并队不会替他做转会判断，也不会把两拨人并成一套当前阵容。
+        def columns(table):
+            try:
+                return {row[1] for row in connection.execute(f'PRAGMA table_info("{table}")')}
+            except sqlite3.Error:
+                return set()
+
+        def update(table, column):
+            if column in columns(table):
+                connection.execute(f'UPDATE "{table}" SET "{column}"=? WHERE "{column}"=?',
+                                   (target_id, source_id))
+
+        for table, column in (
+            ('players', 'team_id'), ('schedules', 'opponent_team_id'),
+            ('training_series', 'opponent_team_id'), ('matches', 'enemy_team_id'),
+            ('match_records', 'enemy_team_id'), ('matches', 'enemy_cluster_id'),
+            ('match_records', 'enemy_cluster_id'), ('match_rosters', 'team_id'),
+            ('team_roster_versions', 'team_id'), ('capture_batches', 'opponent_team_id'),
+            ('competitions', 'opponent_team_id'),
+        ):
+            update(table, column)
+        if 'team_id' in columns('matching_rules'):
+            connection.execute('UPDATE matching_rules SET team_id=? WHERE team_id=?', (target_id, source_id))
+        if 'scope' in columns('matching_rules'):
+            connection.execute('UPDATE matching_rules SET scope=? WHERE scope=?', (target_id, source_id))
+        if {'player_id', 'team_id', 'end_date', 'undone_at'} <= columns('player_team_history'):
+            connection.execute(
+                "UPDATE player_team_history SET team_id=? WHERE team_id=? "
+                "AND (end_date IS NULL OR end_date='') AND undone_at IS NULL", (target_id, source_id))
+        if {'from_team_id', 'to_team_id', 'relation'} <= columns('team_relations'):
+            rows = connection.execute(
+                'SELECT from_team_id,to_team_id,relation,note FROM team_relations '
+                'WHERE from_team_id=? OR to_team_id=?', (source_id, source_id)).fetchall()
+            for row in rows:
+                connection.execute(
+                    'INSERT OR IGNORE INTO team_relations(from_team_id,to_team_id,relation,note) VALUES(?,?,?,?)',
+                    (target_id if row['from_team_id'] == source_id else row['from_team_id'],
+                     target_id if row['to_team_id'] == source_id else row['to_team_id'],
+                     row['relation'], row['note']))
+            connection.execute('DELETE FROM team_relations WHERE from_team_id=? OR to_team_id=?',
+                               (source_id, source_id))
+        if 'team_ids' in columns('competitions'):
+            for row in connection.execute('SELECT id, team_ids FROM competitions').fetchall():
+                values = _loads(row['team_ids'], [])
+                if source_id in values:
+                    after = []
+                    for item in values:
+                        value = target_id if item == source_id else item
+                        if value not in after:
+                            after.append(value)
+                    connection.execute('UPDATE competitions SET team_ids=? WHERE id=?',
+                                       (_json(after, []), row['id']))
+        if {'key', 'body'} <= columns('team_clusters'):
+            for row in connection.execute('SELECT key, body FROM team_clusters').fetchall():
+                if not str(row['key']).startswith('player:'):
+                    continue
+                body = _loads(row['body'], {})
+                if body.get('teamId') == source_id:
+                    body['teamId'] = target_id
+                    connection.execute('UPDATE team_clusters SET body=? WHERE key=?',
+                                       (json.dumps(body, ensure_ascii=False), row['key']))
+        for table in ('match_meta', 'matches', 'channels'):
+            if not ({'body'} <= columns(table)):
+                continue
+            table_columns = columns(table)
+            key_column = 'id' if table == 'channels' or (
+                table == 'matches' and 'match_key' not in table_columns) else 'match_key'
+            if key_column not in table_columns:
+                continue
+            for row in connection.execute(f'SELECT {key_column}, body FROM {table}').fetchall():
+                body = _loads(row['body'], {})
+                changed = False
+                if table == 'channels':
+                    match = body.get('match') if isinstance(body.get('match'), dict) else {}
+                    if match.get('opponentTeamId') == source_id:
+                        match['opponentTeamId'] = target_id; changed = True
+                    body['match'] = match
+                else:
+                    if body.get('opponentTeamId') == source_id:
+                        body['opponentTeamId'] = target_id; changed = True
+                    if body.get('ownTeamId') == source_id:
+                        body['ownTeamId'] = target_id; changed = True
+                if changed:
+                    connection.execute(f'UPDATE {table} SET body=? WHERE {key_column}=?',
+                                       (json.dumps(body, ensure_ascii=False), row[key_column]))
+        try:
+            connection.execute('UPDATE team_aliases SET team_id=? WHERE team_id=?', (target_id, source_id))
+            connection.execute(
+                'INSERT INTO team_aliases(old_id, team_id, created_at) VALUES(?,?,?) '
+                'ON CONFLICT(old_id) DO UPDATE SET team_id=excluded.team_id',
+                (source_id, target_id, time.time()))
+        except sqlite3.Error:
+            pass
+        try:
+            source = connection.execute('SELECT name, aliases FROM teams WHERE id=?', (source_id,)).fetchone()
+            target = connection.execute('SELECT aliases FROM teams WHERE id=?', (target_id,)).fetchone()
+            if source and target:
+                aliases = _loads(target['aliases'], [])
+                for alias in [source['name'], *_loads(source['aliases'], [])]:
+                    if alias and alias not in aliases:
+                        aliases.append(alias)
+                connection.execute('UPDATE teams SET aliases=? WHERE id=?', (_json(aliases, []), target_id))
+        except sqlite3.Error:
+            pass
+
+    def merge_teams(self, source_id, target_id, *, actor=None, allow_cluster_source=False,
+                    allow_cluster_target=False):
+        """合并战队：源队归档，所有权威 ID 引用统一改挂目标队。
+
+        这里只处理工作区库；聚类覆盖层在独立库，由 team_clusters.merge_team
+        在工作区校验通过后再写，避免合并失败留下悬空的 mergedInto。
         """
+        source_id, target_id = str(source_id), str(target_id)
         if source_id == target_id:
             raise ValueError('不能合并到自己')
         connection = self.connect()
         try:
-            connection.execute('UPDATE players SET team_id=? WHERE team_id=?', (target_id, source_id))
+            connection.execute('BEGIN IMMEDIATE')
+            own = connection.execute(
+                "SELECT value FROM workspace_meta WHERE key='own_team_id'").fetchone()
+            if own and str(own['value'] or '') == source_id:
+                raise ValueError('本队战队不能作为合并来源')
+            source_row = connection.execute('SELECT status FROM teams WHERE id=?', (source_id,)).fetchone()
+            target_row = connection.execute('SELECT status FROM teams WHERE id=?', (target_id,)).fetchone()
+            if source_row and str(source_row['status'] or 'active') != 'active':
+                raise ValueError('源战队已归档，不能再作为合并来源')
+            if target_row and str(target_row['status'] or 'active') != 'active':
+                raise ValueError('目标战队已归档，请先恢复再合并')
+            if not allow_cluster_source and source_row is None:
+                raise ValueError('源战队不存在')
+            if not allow_cluster_target and target_row is None:
+                raise ValueError('目标战队不存在')
+            edges = {str(row['old_id']): str(row['team_id']) for row in connection.execute(
+                'SELECT old_id, team_id FROM team_aliases').fetchall()}
+            try:
+                for row in connection.execute('SELECT key, body FROM team_clusters').fetchall():
+                    body = _loads(row['body'], {})
+                    if body.get('mergedInto'):
+                        edges[str(row['key'])] = str(body['mergedInto'])
+            except sqlite3.Error:
+                pass
+            seen = set()
+            current = target_id
+            while current in edges:
+                if current == source_id or current in seen:
+                    raise ValueError('合并会形成循环，已阻止')
+                seen.add(current)
+                current = edges[current]
+            if current == source_id:
+                raise ValueError('合并会形成循环，已阻止')
+            self._remap_team_refs(connection, source_id, target_id)
             connection.execute(
                 "UPDATE teams SET status='archived', revision=revision+1 WHERE id=?", (source_id,))
             self._log(connection, 'team', source_id, 'mergedInto', None, target_id, 'merge', actor)
             connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
         finally:
             connection.close()
         return target_id
@@ -874,12 +1045,18 @@ class Workspace:
                 safe('DELETE FROM match_rosters WHERE player_id=?', (player_id,))
                 safe('DELETE FROM player_team_history WHERE player_id=?', (player_id,))
                 safe('DELETE FROM account_player_links WHERE player_id=?', (player_id,))
-                safe('DELETE FROM team_roster_versions WHERE player_id=?', (player_id,))
             safe('DELETE FROM match_rosters WHERE team_id=?', (team_id,))
             safe('DELETE FROM matching_rules WHERE team_id=? OR scope=?', (team_id, team_id))
             safe('DELETE FROM team_roster_versions WHERE team_id=?', (team_id,))
-            safe('DELETE FROM team_relations WHERE team_id=? OR related_team_id=?',
+            safe('DELETE FROM team_relations WHERE from_team_id=? OR to_team_id=?',
                  (team_id, team_id))
+            for version in connection.execute(
+                    'SELECT id, player_ids FROM team_roster_versions').fetchall():
+                values = _loads(version['player_ids'], [])
+                kept = [item for item in values if item not in player_ids]
+                if kept != values:
+                    connection.execute('UPDATE team_roster_versions SET player_ids=? WHERE id=?',
+                                       (_json(kept, []), version['id']))
             safe('DELETE FROM team_aliases WHERE team_id=?', (team_id,))
             safe('DELETE FROM team_clusters WHERE key=?', (team_id,))
             for table in ('capture_batches', 'competitions', 'schedules'):
@@ -1034,18 +1211,23 @@ class Workspace:
                     (result_id, side, nickname, player_id, team_id, scope, 1 if enabled else 0,
                      str(notes or '')[:500], now, now))
                 verb = 'created'
-            # 规则就是「游戏名 → 选手ID」的权威绑定。选手档案页的 name_to_member
-            # 只读 player_nickname_pool，不读 matching_rules；以前只建规则时档案页
-            # 一直显示未匹配。这里在同一事务里把规则同步进昵称池，两处同源。
+            # 规则就是「游戏名 → 选手ID」的权威绑定。镜像带 rule_id，采集写入
+            # 不能覆盖；改名/禁用时也只清这条规则自己的镜像。
+            if existing:
+                connection.execute(
+                    "DELETE FROM player_nickname_pool WHERE side=? AND nickname=? "
+                    "AND rule_id IS NULL AND source='manual' AND player_id=?",
+                    (existing['side'], existing['nickname'], existing['player_id']))
+            connection.execute('DELETE FROM player_nickname_pool WHERE rule_id=?', (result_id,))
             if enabled:
                 connection.execute(
-                    'DELETE FROM player_nickname_pool WHERE side=? AND nickname=?',
-                    (side, nickname))
+                    "DELETE FROM player_nickname_pool WHERE side=? AND nickname=? "
+                    "AND rule_id IS NULL AND source='manual'", (side, nickname))
                 connection.execute(
                     'INSERT INTO player_nickname_pool(id, side, player_id, nickname, '
-                    'account_id, match_key, lane, source, confidence, seen_at, created_at) '
-                    "VALUES(?,?,?,?,NULL,NULL,NULL,'manual','manual',NULL,?)",
-                    (uuid.uuid4().hex[:16], side, player_id, nickname, now))
+                    'account_id, match_key, lane, source, confidence, seen_at, created_at, rule_id) '
+                    "VALUES(?,?,?,?,NULL,NULL,NULL,'manual','manual',NULL,?,?)",
+                    (uuid.uuid4().hex[:16], side, player_id, nickname, now, result_id))
             self._log(connection, 'matching_rule', result_id, verb, nickname, None, 'manual', actor)
             connection.commit()
             row = connection.execute(
@@ -1073,6 +1255,7 @@ class Workspace:
                 connection.rollback()
                 return {'ok': True, 'deleted': 0}
             connection.execute('DELETE FROM matching_rules WHERE id=?', (rule_id,))
+            connection.execute('DELETE FROM player_nickname_pool WHERE rule_id=?', (rule_id,))
             self._log(connection, 'matching_rule', rule_id, 'deleted', row['nickname'],
                       None, 'manual', actor)
             connection.commit()
@@ -1279,6 +1462,13 @@ class Workspace:
             }
         return index
 
+    @staticmethod
+    def _day_before(value):
+        try:
+            return (_datetime.strptime(str(value)[:10], '%Y-%m-%d') - _timedelta(days=1)).strftime('%Y-%m-%d')
+        except (TypeError, ValueError):
+            return ''
+
     def map_account(self, account_id, *, player_id, nickname=None, platform=ACCOUNT_PLATFORM,
                     source='manual', confidence='high', camp_user_id=None, seen_at=None,
                     actor=None):
@@ -1324,6 +1514,10 @@ class Workspace:
                     (player_id, str(nickname or '').strip() or None, camp_user_id or None,
                      stamp, previous['id']))
                 if previous['player_id'] != player_id:
+                    connection.execute(
+                        "UPDATE account_player_links SET valid_to=? WHERE platform=? AND account_id=? "
+                        "AND undone_at IS NULL AND (valid_to IS NULL OR valid_to='')",
+                        (self._day_before(stamp), platform, account_id))
                     self._log(connection, 'player', player_id, 'account:' + account_id,
                               previous['player_id'], player_id, source, actor)
             connection.commit()
@@ -1347,6 +1541,10 @@ class Workspace:
                 (platform, account_id)).fetchone()
             if row is None:
                 return {'accountId': account_id, 'removed': False}
+            connection.execute(
+                "UPDATE account_player_links SET valid_to=? WHERE platform=? AND account_id=? "
+                "AND undone_at IS NULL AND (valid_to IS NULL OR valid_to='')",
+                (self._day_before(time.strftime('%Y-%m-%d')), platform, account_id))
             connection.execute('DELETE FROM player_accounts WHERE id=?', (row['id'],))
             self._log(connection, 'player', row['player_id'], 'account:' + account_id,
                       row['player_id'], None, 'manual', actor)
@@ -1372,7 +1570,33 @@ class Workspace:
                 raise ValueError('选手不存在')
             accounts = connection.execute(
                 'SELECT account_id FROM player_accounts WHERE player_id=?', (player_id,)).fetchall()
-            connection.execute('DELETE FROM player_accounts WHERE player_id=?', (player_id,))
+
+            def safe(sql, params=()):
+                try:
+                    connection.execute(sql, params)
+                except sqlite3.Error:
+                    pass
+
+            safe('DELETE FROM player_accounts WHERE player_id=?', (player_id,))
+            safe('DELETE FROM player_nickname_pool WHERE player_id=?', (player_id,))
+            safe('DELETE FROM matching_rules WHERE player_id=?', (player_id,))
+            safe('DELETE FROM match_rosters WHERE player_id=?', (player_id,))
+            safe('DELETE FROM account_player_links WHERE player_id=?', (player_id,))
+            safe('DELETE FROM player_team_history WHERE player_id=?', (player_id,))
+            for table, column, id_column in (
+                ('team_roster_versions', 'player_ids', 'id'),
+                ('competitions', 'own_player_ids', 'id'),
+                ('training', 'player_ids', 'session_id'),
+            ):
+                try:
+                    refs = connection.execute(f'SELECT {id_column}, {column} FROM {table}').fetchall()
+                except sqlite3.Error:
+                    continue
+                for ref in refs:
+                    values = _loads(ref[column], [])
+                    if player_id in values:
+                        connection.execute(f'UPDATE {table} SET {column}=? WHERE {id_column}=?',
+                                           (_json([item for item in values if item != player_id], []), ref[id_column]))
             connection.execute('DELETE FROM players WHERE id=?', (player_id,))
             self._log(connection, 'player', player_id, 'deleted', row['name'], None, 'manual', actor)
             for account in accounts:
@@ -1868,23 +2092,34 @@ class Workspace:
                 nickname = str(row.get('nickname') or '').strip()
                 if side not in ('own', 'enemy') or not nickname:
                     continue
-                # UNIQUE(side,nickname,account_id) 里的 account_id 是 NULL 时
-                # SQLite 不去重：同一昵称会被反复插入，多数票解析被污染。
-                # 匹配写入传的 accountId 固定为空，先按 (side,nickname) 清旧行。
+                # 采集票只更新采集证据；规则镜像和人工确认不能被覆盖。
                 connection.execute(
-                    'DELETE FROM player_nickname_pool WHERE side=? AND nickname=?',
-                    (side, nickname))
+                    "DELETE FROM player_nickname_pool WHERE side=? AND nickname=? "
+                    "AND rule_id IS NULL AND source<>'manual'", (side, nickname))
+                account_id = str(row.get('accountId') or '').strip()
+                incoming_source = str(row.get('source') or 'camp')
+                if incoming_source == 'manual':
+                    connection.execute(
+                        "DELETE FROM player_nickname_pool WHERE side=? AND nickname=? "
+                        "AND rule_id IS NULL AND source='manual'", (side, nickname))
+                elif not account_id:
+                    authoritative = connection.execute(
+                        "SELECT 1 FROM player_nickname_pool WHERE side=? AND nickname=? "
+                        "AND (rule_id IS NOT NULL OR source='manual') LIMIT 1",
+                        (side, nickname)).fetchone()
+                    if authoritative:
+                        continue
                 connection.execute(
                     'INSERT INTO player_nickname_pool(id, side, player_id, nickname, account_id, '
                     'match_key, lane, source, confidence, seen_at, created_at) '
-                    "VALUES(?,?,?,?,?,?,?,'camp',?,?,?) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?) "
                     'ON CONFLICT(side, nickname, account_id) DO UPDATE SET '
                     'player_id=COALESCE(excluded.player_id, player_nickname_pool.player_id), '
                     'match_key=excluded.match_key, seen_at=excluded.seen_at',
                     (uuid.uuid4().hex[:16], side, str(row.get('playerId') or '') or None,
-                     nickname, str(row.get('accountId') or '') or None,
+                     nickname, account_id or None,
                      str(row.get('matchKey') or '') or None, str(row.get('lane') or '') or None,
-                     str(row.get('confidence') or 'medium'), str(row.get('seenAt') or '') or None,
+                     incoming_source, str(row.get('confidence') or 'medium'), str(row.get('seenAt') or '') or None,
                      time.time()))
                 saved += 1
             if saved:
@@ -1916,14 +2151,27 @@ class Workspace:
             connection.close()
 
     def find_nickname_player(self, nickname, side=None):
-        rows = self.nickname_pool(side=side, nickname=str(nickname or '').strip())
-        counts = {}
-        for row in rows:
-            if row['player_id']:
-                counts[row['player_id']] = counts.get(row['player_id'], 0) + 1
-        if not counts:
+        nickname = str(nickname or '').strip()
+        connection = self.connect()
+        try:
+            sql = 'SELECT player_id FROM matching_rules WHERE nickname=? AND enabled=1'
+            params = [nickname]
+            if side:
+                sql += ' AND side=?'; params.append(str(side))
+            owners = {str(row[0]) for row in connection.execute(sql, params).fetchall() if row[0]}
+            if len(owners) == 1:
+                return next(iter(owners))
+        finally:
+            connection.close()
+        rows = self.nickname_pool(side=side, nickname=nickname)
+        candidates = [row for row in rows if row.get('player_id')]
+        if not candidates:
             return None
-        return max(counts, key=counts.get)
+        top = max(3 if row.get('rule_id') else 2 if row.get('source') == 'manual' else 1
+                  for row in candidates)
+        owners = {str(row['player_id']) for row in candidates
+                  if (3 if row.get('rule_id') else 2 if row.get('source') == 'manual' else 1) == top}
+        return next(iter(owners)) if len(owners) == 1 else None
 
     def stamp_capture_context(self, match_keys, *, match_type=None,
                               own_team_id=None, enemy_team_id=None, own_side=None,
@@ -2247,7 +2495,7 @@ class Workspace:
         return {'teamId': team_id, 'teamName': team['name'], 'players': result}
 
     def merge_players(self, from_player_id, to_player_id, *, actor='coach'):
-        """人工合并重复身份：只搬映射与关系，历史出场记录不改写；可撤销。"""
+        """人工合并重复身份：迁移全部身份引用，保存 before-image，可精确撤销。"""
         source, target = str(from_player_id), str(to_player_id)
         if source == target:
             raise ValueError('不能把选手合并到自己')
@@ -2261,44 +2509,107 @@ class Workspace:
             by_id = {row['id']: dict(row) for row in rows}
             if source not in by_id or target not in by_id:
                 raise ValueError('选手不存在')
-            accounts = [row['id'] for row in connection.execute(
-                'SELECT id FROM player_accounts WHERE player_id=?', (source,)).fetchall()]
+            if str(by_id[source].get('status') or 'active') != 'active':
+                raise ValueError('来源选手已归档，不能再作为合并来源')
+            if str(by_id[target].get('status') or 'active') != 'active':
+                raise ValueError('目标选手已归档，请先恢复再合并')
+            edges = {str(row['from_player_id']): str(row['to_player_id']) for row in connection.execute(
+                "SELECT from_player_id, to_player_id FROM identity_merge_logs WHERE status='applied'")}
+            seen = set()
+            current = target
+            while current in edges:
+                if current == source or current in seen:
+                    raise ValueError('合并会形成循环，已阻止')
+                seen.add(current)
+                current = edges[current]
+            if current == source:
+                raise ValueError('合并会形成循环，已阻止')
             links = [row['link_id'] for row in connection.execute(
-                'SELECT link_id FROM account_player_links WHERE player_id=? AND undone_at IS NULL',
+                'SELECT link_id FROM account_player_links WHERE player_id=?',
                 (source,)).fetchall()]
             memberships = [dict(row) for row in connection.execute(
                 'SELECT membership_id, end_date, notes FROM player_team_history '
                 'WHERE player_id=? AND undone_at IS NULL', (source,)).fetchall()]
             detail = {'sourceName': by_id[source]['name'], 'sourceAliases': by_id[source]['aliases'],
                       'sourceStatus': by_id[source]['status'], 'targetAliases': by_id[target]['aliases'],
-                      'accounts': accounts, 'links': links, 'memberships': memberships,
-                      'sourceTeamId': by_id[source]['team_id']}
-            # 目标已有同一账号时删掉来源的快表行（时间化 link 仍保留可撤销）。
+                      'links': links, 'memberships': memberships, 'sourceTeamId': by_id[source]['team_id'],
+                      'accounts': [], 'rows': [], 'jsonRefs': []}
+
+            # 账号快表：冲突删除的源行也保存完整值，undo 时重新插入。
             for account_row in connection.execute(
-                    'SELECT id, platform, account_id FROM player_accounts WHERE player_id=?',
-                    (source,)).fetchall():
+                    'SELECT * FROM player_accounts WHERE player_id=?', (source,)).fetchall():
+                before = dict(account_row)
                 clash = connection.execute(
                     'SELECT 1 FROM player_accounts WHERE platform=? AND account_id=? AND player_id<>?',
-                    (account_row['platform'], account_row['account_id'], source)).fetchone()
+                    (before['platform'], before['account_id'], source)).fetchone()
                 if clash:
-                    connection.execute('DELETE FROM player_accounts WHERE id=?', (account_row['id'],))
+                    connection.execute('DELETE FROM player_accounts WHERE id=?', (before['id'],))
+                    action = 'deleted'
                 else:
                     connection.execute('UPDATE player_accounts SET player_id=? WHERE id=?',
-                                       (target, account_row['id']))
+                                       (target, before['id']))
+                    action = 'updated'
+                detail['accounts'].append({'before': before, 'action': action})
+
+            # 昵称池、规则、逐局 roster：唯一键冲突时删除源证据并记录，undo 可恢复。
+            for table, key_columns in (
+                ('player_nickname_pool', ('id',)),
+                ('matching_rules', ('id',)),
+                ('match_rosters', ('match_key', 'side', 'slot')),
+            ):
+                try:
+                    source_rows = [dict(row) for row in connection.execute(
+                        f'SELECT * FROM {table} WHERE player_id=?', (source,)).fetchall()]
+                except sqlite3.Error:
+                    continue
+                for before in source_rows:
+                    where = ' AND '.join(f'{column}=?' for column in key_columns)
+                    key = [before[column] for column in key_columns]
+                    try:
+                        connection.execute(f'UPDATE {table} SET player_id=? WHERE {where}',
+                                           [target, *key])
+                        action = 'updated'
+                    except sqlite3.IntegrityError:
+                        connection.execute(f'DELETE FROM {table} WHERE {where}', key)
+                        action = 'deleted'
+                    detail['rows'].append({'table': table, 'keyColumns': list(key_columns),
+                                           'key': key, 'before': before, 'action': action})
+
+            # JSON 选手名单：只替换数组元素，保留其它字段和顺序。
+            for table, column, id_column in (
+                ('team_roster_versions', 'player_ids', 'id'),
+                ('competitions', 'own_player_ids', 'id'),
+                ('training', 'player_ids', 'session_id'),
+            ):
+                try:
+                    refs = [dict(row) for row in connection.execute(
+                        f'SELECT {id_column}, {column} FROM {table}').fetchall()]
+                except sqlite3.Error:
+                    continue
+                for ref in refs:
+                    before = _loads(ref.get(column), [])
+                    if source not in before:
+                        continue
+                    after = []
+                    for item in before:
+                        value = target if item == source else item
+                        if value not in after:
+                            after.append(value)
+                    connection.execute(f'UPDATE {table} SET {column}=? WHERE {id_column}=?',
+                                       (_json(after, []), ref[id_column]))
+                    detail['jsonRefs'].append({'table': table, 'column': column,
+                                               'idColumn': id_column, 'id': ref[id_column],
+                                               'before': before})
+
             connection.execute('UPDATE account_player_links SET player_id=? WHERE player_id=?',
                                (target, source))
             connection.execute(
                 "UPDATE player_team_history SET end_date=?, notes=COALESCE(notes,'')||? "
                 'WHERE player_id=? AND undone_at IS NULL AND (end_date IS NULL OR end_date=\'\')',
                 (time.strftime('%Y-%m-%d'), f' → 合并入 {target}', source))
-            aliases = [by_id[source]['name'], source]
-            try:
-                current = json.loads(by_id[target]['aliases'] or '[]')
-                if not isinstance(current, list):
-                    current = []
-            except (TypeError, ValueError):
-                current = []
-            merged = current + [item for item in aliases if item not in current]
+            aliases = [by_id[source]['name'], source, *_loads(by_id[source]['aliases'], [])]
+            current = _loads(by_id[target]['aliases'], [])
+            merged = current + [item for item in aliases if item and item not in current]
             connection.execute('UPDATE players SET aliases=?, revision=revision+1 WHERE id=?',
                                (json.dumps(merged, ensure_ascii=False), target))
             connection.execute("UPDATE players SET status='archived', revision=revision+1 WHERE id=?",
@@ -2329,10 +2640,40 @@ class Workspace:
                 raise ValueError('合并记录不存在或已撤销')
             detail = json.loads(row['detail'] or '{}')
             source, target = row['from_player_id'], row['to_player_id']
-            for account_id in detail.get('accounts', []):
-                connection.execute('UPDATE player_accounts SET player_id=? WHERE id=?', (source, account_id))
-            # 只能回退合并时搬走的 link_id；直接按 player_id=target 会把目标
-            # 原本自己的账号关系也错误地搬回来源账号。
+            for item in detail.get('accounts', []):
+                if isinstance(item, str):
+                    connection.execute('UPDATE player_accounts SET player_id=? WHERE id=?',
+                                       (source, item))
+                    continue
+                before = item.get('before') or {}
+                if not before.get('id'):
+                    continue
+                if item.get('action') == 'updated':
+                    connection.execute('UPDATE player_accounts SET player_id=? WHERE id=?',
+                                       (source, before['id']))
+                else:
+                    columns = list(before)
+                    connection.execute(
+                        f"INSERT OR REPLACE INTO player_accounts({','.join(columns)}) "
+                        f"VALUES({','.join('?' for _ in columns)})",
+                        [before[column] for column in columns])
+            for item in detail.get('rows', []):
+                table = item.get('table')
+                key_columns = item.get('keyColumns') or []
+                before = item.get('before') or {}
+                if table not in ('player_nickname_pool', 'matching_rules', 'match_rosters') or not before:
+                    continue
+                where = ' AND '.join(f'{column}=?' for column in key_columns)
+                connection.execute(f'DELETE FROM {table} WHERE {where}', item.get('key') or [])
+                columns = list(before)
+                connection.execute(
+                    f"INSERT OR REPLACE INTO {table}({','.join(columns)}) "
+                    f"VALUES({','.join('?' for _ in columns)})",
+                    [before[column] for column in columns])
+            for item in detail.get('jsonRefs', []):
+                connection.execute(
+                    f"UPDATE {item['table']} SET {item['column']}=? WHERE {item['idColumn']}=?",
+                    (_json(item.get('before') or [], []), item['id']))
             links = [item for item in detail.get('links', []) if item is not None]
             if links:
                 placeholders = ','.join('?' for _ in links)
@@ -2344,8 +2685,7 @@ class Workspace:
                     'UPDATE player_team_history SET end_date=?, notes=? WHERE membership_id=?',
                     (item.get('end_date'), item.get('notes'), item['membership_id']))
             connection.execute('UPDATE players SET aliases=?, status=?, revision=revision+1 WHERE id=?',
-                               (detail.get('sourceAliases', '[]'), detail.get('sourceStatus', 'active'),
-                                source))
+                               (detail.get('sourceAliases', '[]'), detail.get('sourceStatus', 'active'), source))
             connection.execute('UPDATE players SET aliases=?, revision=revision+1 WHERE id=?',
                                (detail.get('targetAliases', '[]'), target))
             connection.execute('UPDATE identity_merge_logs SET status=?, undone_at=? WHERE merge_id=?',

@@ -48,6 +48,14 @@ FIELDS = {
     'gold': {'label': '总经济', 'unit': '金', 'direction': 'up', 'source': 'player', 'key': 'gold'},
     'damage': {'label': '总输出', 'unit': '伤害', 'direction': 'up', 'source': 'player', 'key': 'damage'},
     'taken': {'label': '总承伤', 'unit': '伤害', 'direction': 'down', 'source': 'player', 'key': 'taken'},
+    # 队内占比：总量受局时长/队伍节奏影响，占比跨局更可比；阈值是占位值，需实战校准。
+    # 承伤占比沿用总承伤的 down 方向（占比越低越好），坦克/游走若改口径需赛训组确认。
+    'goldShare': {'label': '经济占比', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'goldShare', 'estimate': True},
+    'damageShare': {'label': '输出占比', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'damageShare', 'estimate': True},
+    'takenShare': {'label': '承伤占比', 'unit': '%', 'direction': 'down', 'source': 'player', 'key': 'takenShare', 'estimate': True},
+    # 推进 / 控制份额：分母是同队五人的对塔伤害 / 控制秒数，缺人局算不出。
+    'towerShare': {'label': '对塔伤害占比', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'towerShare', 'estimate': True},
+    'controlShare': {'label': '控制占比', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'controlShare', 'estimate': True},
     'participation': {'label': '参团率', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'participation'},
     'kills': {'label': '击杀数', 'unit': '次', 'direction': 'up', 'source': 'player', 'key': 'kills'},
     'deaths': {'label': '死亡数', 'unit': '次', 'direction': 'down', 'source': 'player', 'key': 'deaths'},
@@ -58,6 +66,12 @@ FIELDS = {
            'minuteSubjects': ['发育路', '对抗路', '中路']},
     'towerDamage': {'label': '对塔伤害', 'unit': '伤害', 'direction': 'up', 'source': 'player', 'key': 'towerDamage'},
     'jungleGold': {'label': '野怪经济', 'unit': '金', 'direction': 'up', 'source': 'player', 'key': 'jungleGold'},
+    # 派生对比指标：数据由前端/看板按明确分子分母汇总；未明确口径前只提供规则入口，默认不生效。
+    'cutC': {'label': '切 C 率', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'cutC', 'estimate': True},
+    'csPassRate': {'label': '补刀达标率', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'csPassRate', 'estimate': True},
+    'enemyJungleGoldAvg': {'label': '平均对方野怪经济', 'unit': '金', 'direction': 'up', 'source': 'player', 'key': 'enemyJungleGoldAvg', 'estimate': True},
+    'dragonRate': {'label': '控龙率', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'dragonRate', 'estimate': True},
+    'neutralControlRate': {'label': '中立资源控制率', 'unit': '%', 'direction': 'up', 'source': 'player', 'key': 'neutralControlRate', 'estimate': True},
     # ── 营地自适应卡片（campTiles）────────────────────────────────────
     'vision': {'label': '视野价值', 'unit': '值', 'direction': 'up', 'source': 'tile', 'key': 'vision'},
     'control_time': {'label': '控制时长', 'unit': '秒', 'direction': 'up', 'source': 'tile', 'key': 'control_time'},
@@ -94,6 +108,24 @@ CS_MINUTE_STANDARDS = {
 }
 CS_MINUTE_FLOOR = 18  # 局时长不足 19 分钟时统一按 18 分钟标准，避免早停局被误判
 
+# 同分路选手对比的默认展示指标（赛训组清单，2026-11）。
+# key 与前端 modules/lane-metrics.js 的目录一一对应；只放能稳定取到数的指标。
+# 切C率依赖回放、补刀达标率依赖分钟标准；控龙率与中立资源控制率仍待明确归属/分母，
+# 三者不进默认，选择器按数据源能力开放并显示规则要求。
+VIEW_METRICS = {
+    '对抗路': ['damageShare', 'takenShare', 'winRate', 'kda', 'gpm', 'deathsPerGame', 'hdpm', 'participation'],
+    '发育路': ['damageShare', 'deathsPerGame', 'participation', 'damageConversion', 'kda', 'gpm', 'winRate', 'killsPerGame'],
+    '中路': ['gpm', 'deathsPerGame', 'damageShare', 'participation', 'kda', 'winRate'],
+    '打野·坦野': ['damageShare', 'deathsPerGame', 'participation', 'gpm', 'invade_gold', 'kda', 'controlPerGame', 'winRate'],
+    '打野·野核': ['damageShare', 'deathsPerGame', 'participation', 'gpm', 'invade_gold', 'kda', 'controlPerGame', 'winRate'],
+    '游走': ['takenPerDeath', 'deathsPerGame', 'participation', 'winRate', 'kda', 'controlPerGame', 'assistsPerGame'],
+}
+VIEW_EXTRA_KEYS = frozenset({
+    'winRate', 'kda', 'hdpm', 'controlPerGame', 'deathsPerGame', 'killsPerGame', 'assistsPerGame',
+    'cutC', 'csPassRate', 'enemyJungleGoldAvg', 'dragonRate', 'neutralControlRate',
+})
+VIEW_KEYS = frozenset(FIELDS) | frozenset(rule['key'] for rule in FIELDS.values()) | VIEW_EXTRA_KEYS
+
 # 每个分路默认要看的字段（来自 campTiles 的 roles 标注 + 基础字段的教练口径）。
 # 阈值：基础字段用常见赛训值；营地卡片字段无公开基准，给占位参考值并在 note 标注需校准。
 _DEFAULT_SUBJECTS = {
@@ -102,30 +134,42 @@ _DEFAULT_SUBJECTS = {
         'lane_gold_diff_early': [600, 300, 0], 'solo_kill': [2, 1, 1],
         'effective_taken': [40, 55, 70], 'participation': [70, 60, 50],
         'deaths': [2, 3, 4], 'tpm': [800, 1000, 1200],
+        'goldShare': [22, 18, 14], 'damageShare': [22, 18, 14], 'takenShare': [22, 28, 36],
+        'towerShare': [28, 22, 16], 'controlShare': [18, 14, 10],
     },
     '发育路': {
         'gpm': [740, 700, 680], 'lane_gold_diff': [1500, 800, 300],
         'gold_to_damage': [7, 6, 5], 'dpm': [950, 800, 650],
         'participation': [70, 60, 50], 'deaths': [2, 3, 4], 'tpm': [700, 900, 1100],
+        'goldShare': [26, 22, 18], 'damageShare': [28, 24, 20], 'takenShare': [15, 21, 30],
+        'towerShare': [30, 24, 18], 'controlShare': [12, 9, 6],
     },
     '中路': {
         'gpm': [600, 575, 550], 'gold_to_damage': [7, 6, 5],
         'dpm': [850, 700, 550], 'participation': [78, 68, 58], 'deaths': [2, 3, 4],
+        'goldShare': [24, 20, 16], 'damageShare': [26, 22, 18], 'takenShare': [15, 21, 30],
+        'towerShare': [22, 18, 14], 'controlShare': [22, 18, 14],
     },
     '打野·坦野': {
         'gpm': [740, 710, 680], 'dragon_participation': [4, 3, 2],
         'invade_gold': [3000, 2000, 1000], 'participation': [80, 70, 60],
         'deaths': [2, 3, 4], 'tpm': [1000, 1200, 1400],
+        'goldShare': [20, 16, 12], 'damageShare': [18, 15, 12], 'takenShare': [24, 30, 38],
+        'towerShare': [18, 14, 10], 'controlShare': [28, 22, 16],
     },
     '打野·野核': {
         'gpm': [860, 820, 800], 'dragon_participation': [3, 2, 1],
         'invade_gold': [2500, 1500, 800], 'solo_kill': [2, 1, 1],
         'dpm': [900, 750, 600], 'participation': [72, 62, 52], 'deaths': [2, 3, 4],
+        'goldShare': [22, 18, 14], 'damageShare': [26, 22, 18], 'takenShare': [15, 21, 30],
+        'towerShare': [20, 16, 12], 'controlShare': [20, 16, 12],
     },
     '游走': {
         'control_time': [30, 20, 12], 'vision': [80, 60, 40],
         'gold_to_heal': [8, 6, 4], 'effective_taken': [40, 55, 70],
         'participation': [80, 70, 60], 'deaths': [2, 3, 4],
+        'goldShare': [14, 11, 8], 'damageShare': [12, 9, 6], 'takenShare': [26, 32, 40],
+        'towerShare': [12, 9, 6], 'controlShare': [32, 26, 20],
     },
 }
 
@@ -135,6 +179,8 @@ _DEFAULT_SUBJECTS = {
 _SUGGESTED_THRESHOLDS = {
     'gold': [12000, 9000, 6000], 'damage': [80000, 60000, 40000],
     'taken': [90000, 130000, 180000], 'kills': [6, 4, 2],
+    'goldShare': [24, 20, 16], 'damageShare': [24, 20, 16], 'takenShare': [16, 24, 32],
+    'towerShare': [25, 20, 15], 'controlShare': [25, 20, 15],
     'assists': [10, 7, 4], 'damageConversion': [1.2, 0.9, 0.6],
     'takenPerDeath': [20000, 30000, 45000], 'cs': [250, 180, 120],
     'towerDamage': [12000, 8000, 4000], 'jungleGold': [9000, 6500, 4000],
@@ -165,13 +211,26 @@ def _clean_minute_standard(value, fallback: dict | None = None) -> dict:
     return {str(k): int(v) for k, v in (fallback or {}).items()}
 
 
+def _clean_view_metrics(value, subject: str) -> list:
+    """对比页自定义指标：只接受目录内的 key，为空表示赛训组故意清空。"""
+    fallback = VIEW_METRICS.get(subject, [])
+    if not isinstance(value, list):
+        return list(fallback)
+    out = []
+    for key in value:
+        clean = str(key).strip()
+        if clean in VIEW_KEYS and clean not in out:
+            out.append(clean)
+    return out
+
+
 def _rule(field: str, thresholds: list, active: bool = False, subject: str = '') -> dict:
     meta = FIELDS[field]
     rule = {
         'label': meta['label'], 'unit': meta['unit'], 'direction': meta['direction'],
         'source': meta['source'], 'key': meta['key'],
         'thresholds': list(thresholds),
-        'estimate': meta['source'] == 'tile',   # 营地卡片字段：阈值是占位参考值
+        'estimate': bool(meta.get('estimate', meta['source'] == 'tile')),  # 阈值是占位参考值
         'active': bool(active),                 # 勾上才进入评级口径
     }
     if field == 'cs' and subject in CS_MINUTE_STANDARDS:
@@ -198,6 +257,7 @@ def _default_doc() -> dict:
         'revision': 0,
         'updatedAt': '',
         'subjects': subjects,
+        'viewMetrics': {subject: list(VIEW_METRICS.get(subject, [])) for subject in SUBJECT_LABELS},
     }
 
 
@@ -232,7 +292,11 @@ def normalize(doc: dict | None) -> dict:
             else:
                 fields[field] = rule
         subjects[subject] = fields
-    return {**doc, 'schema': SCHEMA, 'subjects': subjects}
+    incoming_view = doc.get('viewMetrics')
+    if not isinstance(incoming_view, dict):
+        incoming_view = {}
+    view_metrics = {subject: _clean_view_metrics(incoming_view.get(subject), subject) for subject in SUBJECT_LABELS}
+    return {**doc, 'schema': SCHEMA, 'subjects': subjects, 'viewMetrics': view_metrics}
 
 
 def _valid(doc: object) -> bool:
@@ -276,6 +340,16 @@ def _valid(doc: object) -> bool:
                     return False
             elif not (thresholds[0] >= thresholds[1] >= thresholds[2]):
                 return False
+    view = doc.get('viewMetrics')
+    if view is not None:
+        if not isinstance(view, dict):
+            return False
+        for subject in SUBJECT_LABELS:
+            if subject not in view:
+                continue
+            keys = view[subject]
+            if not isinstance(keys, list) or any(not isinstance(key, str) or key not in VIEW_KEYS for key in keys):
+                return False
     return True
 
 
@@ -303,6 +377,7 @@ def save(doc: dict, bump: bool = True, summary: str = '') -> dict:
         'revision': int(doc.get('revision') or 0) + (1 if bump else 0),
         'updatedAt': doc.get('updatedAt') or '',
         'subjects': doc['subjects'],
+        'viewMetrics': doc.get('viewMetrics') or {subject: list(VIEW_METRICS.get(subject, [])) for subject in SUBJECT_LABELS},
     }
     if not out['updatedAt']:
         from datetime import datetime, timezone

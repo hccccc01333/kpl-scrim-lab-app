@@ -12,10 +12,10 @@
    全页共用一套四级字号，改这里就能整体调，不必逐处改。
    用 rem + vw 的 clamp：随视口平滑缩放，且 max/min ≤ 2.5，保留浏览器放大到 200% 的能力。 */
 .tp-page {
-  --tp-fs-h2: clamp(1.15rem, 1.05rem + .5vw, 1.5rem);     /* 章节标题 */
-  --tp-fs-h3: clamp(1rem, .92rem + .4vw, 1.22rem);        /* 卡片标题 */
-  --tp-fs-body: clamp(.95rem, .9rem + .25vw, 1.08rem);    /* 正文/输入 */
-  --tp-fs-label: clamp(.82rem, .78rem + .25vw, .95rem);   /* 标签/辅助文字 */
+  --tp-fs-h2: var(--ui-h2-size);
+  --tp-fs-h3: var(--ui-h3-size);
+  --tp-fs-body: var(--fs-body);
+  --tp-fs-label: var(--fs-label);
 }
 /* 通用标题与卡片头统一走字号层级 */
 .tp-page .tp-sec-title h2 { font-size: var(--tp-fs-h2); }
@@ -1151,6 +1151,42 @@ body.tp-drawer-open { overflow: hidden; }
 .tp-page .tp-refresh.is-loading .tp-refresh-ico { animation: tp-refresh-spin .8s linear infinite; }
 @keyframes tp-refresh-spin { to { transform: rotate(360deg); } }
 
+/* 档案头部工具条：面包屑、读取时间与三个动作共用一条基线。
+   foundation 层的通用控件给 .tp-btn 加了描边，uplift 又把按钮撑到 44px、
+   图标 19px，三个次要动作就成了一排凸起药丸。这里收成无边框文本动作。 */
+#app .tp-page .tp-head-bar { gap: 14px; }
+#app .tp-page .tp-back { color: var(--tp-muted); font-size: 12px; }
+#app .tp-page .tp-head-actions { gap: 2px; }
+#app .tp-page .tp-updated {
+  margin-inline-end: 6px;
+  color: var(--tp-quiet); font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#app .tp-page .tp-updated::before {
+  content: ''; display: inline-block;
+  inline-size: 5px; block-size: 5px; margin-inline-end: 7px;
+  border-radius: 50%; background: var(--line-strong);
+  vertical-align: 2px;
+}
+#app .tp-page .tp-head-actions .tp-btn {
+  min-block-size: 30px !important;
+  padding: 0 9px !important;
+  border: 0 !important; border-radius: 7px !important;
+  background: transparent !important;
+  color: var(--tp-muted) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+#app .tp-page .tp-head-actions .tp-btn:hover:not(:disabled) {
+  background: var(--tp-surface) !important;
+  color: var(--tp-ink) !important;
+  box-shadow: none !important;
+}
+#app .tp-page .tp-head-actions .tp-btn img.ui-glyph {
+  inline-size: 15px !important; block-size: 15px !important;
+}
+
 .tp-page .tp-sec-copy {
   min-height: 24px;
   margin-left: 2px;
@@ -1198,21 +1234,21 @@ body.tp-drawer-open { overflow: hidden; }
    字号用 clamp 流体放大（指南：不写死 px，随视口与用户字号偏好缩放）。
    语义由 DOM 文本承载；对比条只是视觉，故 aria-hidden。 */
 .tp-page .tp-cmp-hero {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px;
-  margin: 2px 0 18px; padding: 18px 24px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px;
+  margin: 0 0 10px; padding: 9px 14px;
   border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--tp-hair));
-  border-radius: 14px;
+  border-radius: 10px;
   background: linear-gradient(105deg, color-mix(in srgb, var(--accent) 9%, var(--paper)), color-mix(in srgb, var(--accent) 3%, var(--paper)));
 }
-.tp-page .tp-cmp-score { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-.tp-page .tp-cmp-score b { font-size: clamp(2.4rem, 1.8rem + 3vw, 3.6rem); font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--tp-own); }
+.tp-page .tp-cmp-score { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.tp-page .tp-cmp-score b { font-size: clamp(1.4rem, 1.2rem + .8vw, 1.75rem); font-weight: 800; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--tp-own); }
 .tp-page .tp-cmp-score b:last-of-type { color: var(--tp-opp); }
-.tp-page .tp-cmp-score i { font-size: clamp(1.4rem, 1rem + 2vw, 2rem); font-style: normal; color: var(--tp-quiet); }
-.tp-page .tp-cmp-score span { flex-basis: 100%; color: var(--tp-quiet); font-size: clamp(.8rem, .7rem + .4vw, .95rem); }
-.tp-page .tp-cmp-headline { flex: 1 1 240px; }
-.tp-page .tp-cmp-headline > b { display: block; font-size: clamp(1.3rem, 1rem + 1.5vw, 1.9rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.25; }
-.tp-page .tp-cmp-highlights { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
-.tp-page .tp-cmp-highlights span { color: var(--tp-muted); font-size: clamp(.85rem, .78rem + .4vw, 1.05rem); }
+.tp-page .tp-cmp-score i { font-size: 1rem; font-style: normal; color: var(--tp-quiet); }
+.tp-page .tp-cmp-score span { flex-basis: 100%; color: var(--tp-quiet); font-size: .7rem; }
+.tp-page .tp-cmp-headline { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.tp-page .tp-cmp-headline > b { font-size: clamp(.95rem, .9rem + .4vw, 1.15rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.3; }
+.tp-page .tp-cmp-highlights { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.tp-page .tp-cmp-highlights span { color: var(--tp-muted); font-size: .75rem; }
 .tp-page .tp-cmp-highlights b { font-weight: 700; }
 .tp-page .tp-cmp-highlights .is-good b { color: var(--tp-win); }
 .tp-page .tp-cmp-highlights .is-bad b { color: var(--tp-loss); }
@@ -1225,49 +1261,49 @@ body.tp-drawer-open { overflow: hidden; }
 .tp-page .tp-duels {
   --duel-cols: minmax(0, 1.5fr) minmax(0, .85fr) minmax(0, .85fr) minmax(0, 1.15fr);
   display: grid; grid-template-columns: var(--duel-cols);
-  column-gap: 10px; row-gap: 8px; inline-size: 100%;
+  column-gap: 10px; row-gap: 5px; inline-size: 100%;
 }
 .tp-page .tp-duel {
   grid-column: 1 / -1; min-inline-size: 0;
   display: grid; grid-template-columns: subgrid; align-items: center;
   position: relative; isolation: isolate;
+  padding: 0; /* 行底由伪元素绘制，legacy 的 14px 内边距会让紧凑行重新撑高 */
 }
 /* 行背景/边框：伪元素不参与布局，故不影响列对齐 */
 .tp-page .tp-duel::before {
   content: ""; position: absolute; inset: 0; z-index: -1;
-  border: 1px solid var(--tp-hair); border-radius: 12px; background: var(--paper);
+  border: 1px solid var(--tp-hair); border-radius: 9px; background: var(--paper);
 }
 .tp-page .tp-duel:not(.tp-duel-head):hover::before { border-color: color-mix(in srgb, var(--accent) 35%, var(--tp-hair)); background: color-mix(in srgb, var(--accent) 3%, var(--paper)); }
-.tp-page .tp-duel.is-good::before { box-shadow: inset 4px 0 0 var(--tp-win); }
-.tp-page .tp-duel.is-bad::before { box-shadow: inset 4px 0 0 var(--tp-loss); }
+.tp-page .tp-duel.is-good::before, .tp-page .tp-duel.is-bad::before { box-shadow: none; }
 /* 子项 padding 统一，保证行高一致、数值垂直居中 */
-.tp-page .tp-duel > * { min-inline-size: 0; padding-block: 12px; }
-.tp-page .tp-duel > *:first-child { padding-inline-start: 18px; }
-.tp-page .tp-duel > *:last-child { padding-inline-end: 18px; }
+.tp-page .tp-duel > * { min-inline-size: 0; padding-block: 7px; }
+.tp-page .tp-duel > *:first-child { padding-inline-start: 14px; }
+.tp-page .tp-duel > *:last-child { padding-inline-end: 14px; }
 /* 列头 */
 .tp-page .tp-duel-head > * { padding-block: 2px; color: var(--tp-quiet); font-size: .85rem; font-weight: 600; }
 .tp-page .tp-duel-head::before { display: none; }
 .tp-page .tp-duel-head span:not(:first-child) { text-align: end; padding-inline-end: 18px; }
-.tp-page .tp-duel-name { display: grid; gap: 3px; }
-.tp-page .tp-duel-name > b { font-size: clamp(1rem, .92rem + .5vw, 1.3rem); font-weight: 700; line-height: 1.25; }
-.tp-page .tp-duel-trend { color: var(--tp-quiet); font-size: clamp(.72rem, .68rem + .25vw, .88rem); font-style: normal; }
+.tp-page .tp-duel-name { display: grid; gap: 2px; }
+.tp-page .tp-duel-name > b { font-size: .9375rem; font-weight: 700; line-height: 1.3; }
+.tp-page .tp-duel-trend { color: var(--tp-quiet); font-size: .6875rem; font-style: normal; }
 .tp-page .tp-duel-trend.is-good { color: var(--tp-win); }
 .tp-page .tp-duel-trend.is-bad { color: var(--tp-loss); }
 /* 对手/本队数值：右对齐 + 等宽数字 */
 .tp-page .tp-duel-own, .tp-page .tp-duel-opp {
-  text-align: end; font-size: clamp(1.1rem, .95rem + .9vw, 1.6rem);
+  text-align: end; font-size: 1.0625rem;
   font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .tp-page .tp-duel-own { color: var(--tp-own); }
 .tp-page .tp-duel-opp { color: var(--tp-opp); font-weight: 600; }
 .tp-page .tp-duel-gap { text-align: end; }
-.tp-page .tp-duel-gap b { display: inline-block; padding: 6px 12px; border-radius: 9px; font-size: clamp(.9rem, .82rem + .5vw, 1.15rem); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tp-page .tp-duel-gap b { display: inline-block; padding: 3px 9px; border-radius: 7px; font-size: .75rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tp-page .tp-duel.is-good .tp-duel-gap b { color: var(--tp-win); background: color-mix(in srgb, var(--tp-win) 11%, transparent); }
 .tp-page .tp-duel.is-bad .tp-duel-gap b { color: var(--tp-loss); background: color-mix(in srgb, var(--tp-loss) 11%, transparent); }
 .tp-page .tp-duel.is-even .tp-duel-gap b { color: var(--tp-quiet); background: color-mix(in srgb, var(--tp-quiet) 10%, transparent); font-weight: 600; }
 @media (max-width: 640px) {
   .tp-page .tp-duels { --duel-cols: minmax(0, 1.4fr) minmax(0, .8fr) minmax(0, .8fr) minmax(0, 1.2fr); column-gap: 6px; }
-  .tp-page .tp-duel > * { padding-block: 10px; }
+  .tp-page .tp-duel > * { padding-block: 6px; }
 }
 
 /* ── 教练笔记：按天记录 + 常用标注 + 自动增高 + 字数/复制 ───────── */
@@ -1551,3 +1587,90 @@ body.tp-drawer-open { overflow: hidden; }
 @media (pointer: coarse) {
   .tp-page .tp-utag :is(.tp-utag-preset, .tp-utag-remove) { min-block-size: 44px; min-inline-size: 44px; }
 }
+
+/* 第二轮：对手身份、样本口径、分区与对照数据使用统一的阅读层级。 */
+#app #content .td-page .tp-head {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--paper) !important;
+  box-shadow: none !important;
+}
+#app #content .td-page .tp-head-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px 24px; margin: 0 !important; }
+#app #content .td-page .tp-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px !important; }
+#app #content .td-page :is(.tp-btn, .tp-tabfoot button) { min-block-size: 40px !important; padding: 8px 12px !important; border: 1px solid var(--line); border-radius: var(--r-sm); font: 600 var(--fs-body)/1.45 var(--font) !important; }
+#app #content .td-page .tp-btn:hover { color: var(--accent); border-color: var(--accent); background: var(--soft); }
+#app #content .td-page .tp-id { gap: 16px !important; margin: 0 !important; }
+#app #content .td-page .tp-crest { inline-size: 52px !important; block-size: 52px !important; border-radius: var(--r-md); font-size: 24px !important; background: var(--brand-red-soft); color: var(--brand-red); }
+#app #content .td-page .tp-id-copy { min-inline-size: 0; flex: 0 1 auto !important; }
+#app #content .td-page .tp-id-copy h1 { font: 700 var(--ui-page-title-size)/1.4 var(--font) !important; white-space: normal !important; overflow-wrap: anywhere; }
+#app #content .td-page .tp-id-copy h1::after { content: none !important; }
+#app #content .td-page .tp-eyebrow { display: none !important; }
+#app #content .td-page .tp-facts {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding-block-start: 20px !important;
+  border-block-start: 1px solid var(--line);
+}
+#app #content .td-page .tp-facts > div { min-inline-size: 0; padding-inline: 16px; }
+#app #content .td-page .tp-facts > div:first-child { padding-inline-start: 0; }
+#app #content .td-page .tp-facts > div + div { border-inline-start: 1px solid var(--line); }
+#app #content .td-page .tp-facts dt { margin-block-end: 8px; color: var(--muted); font-size: var(--fs-1) !important; }
+#app #content .td-page .tp-facts dd { margin: 0; font: 700 1.25rem/1.5 var(--font) !important; color: var(--text); overflow-wrap: anywhere; }
+#app #content .td-page .tp-facts > div:nth-child(2) dd { color: var(--brand-blue); }
+#app #content .td-page .tp-facts > div:nth-child(3) dd { color: var(--brand-red); }
+#app #content .td-page .tp-tabs {
+  top: calc(var(--header-height) + 8px) !important;
+  gap: 12px 20px !important;
+  margin: 0 !important;
+  padding: 12px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r-md) !important;
+  background: var(--paper) !important;
+  box-shadow: var(--shadow-card) !important;
+}
+#app #content .td-page .tp-tab { min-block-size: 40px !important; padding: 8px 14px !important; font: 600 var(--fs-body)/1.45 var(--font) !important; border-radius: var(--r-sm); }
+#app #content .td-page .tp-tab.is-active { background: var(--soft) !important; color: var(--accent) !important; border-color: var(--brand-blue-line) !important; }
+#app #content .td-page .tp-sec-head { margin-block-end: 20px !important; }
+#app #content .td-page .tp-sec-title h2 { font-size: 1.25rem !important; }
+#app #content .td-page .tp-card { padding: 24px !important; border: 1px solid var(--line) !important; border-radius: var(--r-md) !important; background: var(--paper) !important; box-shadow: var(--shadow-card) !important; }
+#app #content .td-page .tp-card-head { gap: 12px !important; margin-block-end: 16px !important; }
+#app #content .td-page .tp-card-head h3 { font-size: var(--fs-3) !important; }
+#app #content .td-page .tp-tabfoot { margin-block-start: 24px; gap: 12px; }
+@media (max-width: 900px) {
+  #app #content .td-page .tp-facts { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 16px 0 !important; }
+  #app #content .td-page .tp-facts > div:nth-child(4) { padding-inline-start: 0; border-inline-start: 0; }
+}
+@media (max-width: 620px) {
+  #app #content .td-page .tp-head { padding: 0 !important; }
+  #app #content .td-page .tp-head-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  #app #content .td-page .tp-head-actions { grid-column: 1 / -1; inline-size: 100%; }
+  #app #content .td-page .tp-updated { order: 0; font-size: .6875rem; }
+  #app #content .td-page .tp-id { flex-wrap: wrap; }
+  #app #content .td-page .tp-tags { margin: 0; padding: 0; }
+  #app #content .td-page .tp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  #app #content .td-page .tp-facts > div { padding-inline: 12px; }
+  #app #content .td-page .tp-facts > div:nth-child(2n+1) { padding-inline-start: 0; border-inline-start: 0; }
+  #app #content .td-page .tp-facts > div:nth-child(4) { padding-inline-start: 12px; border-inline-start: 1px solid var(--line); }
+  #app #content .td-page .tp-facts > div:last-child { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; }
+  #app #content .td-page .tp-facts > div:last-child dt { margin: 0; }
+  #app #content .td-page .tp-facts > div:last-child dd { font-size: var(--fs-body) !important; }
+  #app #content .td-page .tp-facts dd { font-size: 1.0625rem !important; }
+  #app #content .td-page .tp-tabs { position: static !important; }
+  #app #content .td-page .tp-tablist { flex-basis: 100%; }
+  #app #content .td-page .tp-card { padding: 16px !important; }
+}
+
+#app #content .td-page .tp-head { gap: 20px !important; }
+#app #content .td-page .tp-id-copy h1 { padding: 0 !important; background: none !important; }
+#app #content .td-page .tp-tablist { min-inline-size: 0; max-inline-size: 100%; overflow-x: auto; gap: 8px; }
+#app #content .td-page .tp-tab { flex: 0 0 auto; white-space: nowrap; }
+#app #content .td-page .tp-sec { gap: 16px !important; }
+#app #content .td-page .tp-sec-head { margin: 0 !important; padding: 0 !important; }
+#app #content .td-page .tp-sec-body { display: grid !important; gap: 16px; }
+#app #content .td-page .tp-history { margin: 0; color: var(--muted); font-size: var(--fs-1); }
+#app #content .td-page .tp-history summary { cursor: pointer; min-block-size: 36px; padding-block: 8px; }
+#app #content .td-page .tp-history p { margin: 8px 0 0; line-height: 1.7; }
+#app #content .td-page .tp-facts > div:last-child dd { font: 500 var(--fs-body)/1.6 var(--font) !important; }

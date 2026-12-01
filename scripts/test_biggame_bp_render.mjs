@@ -77,7 +77,7 @@ assert.doesNotMatch(unknownCard, /bgv-bp-side-badge is-(blue|red)/);
 
 /* 2. Ban 与 Pick 在同一四阶段流程中，且 18 手顺序保留。 */
 assert.equal((html.match(/class="bgv-bp-draft"/g) || []).length, 2);
-for (const label of ['R1 Ban', 'P1', 'R2 Ban', 'P2']) assert.match(html, new RegExp(label));
+for (const label of ['一ban', '一抢', '二ban', '二抢']) assert.match(html, new RegExp(label));
 assert.match(html, /bgv-bp-event is-blue is-ban/);
 assert.match(html, /bgv-bp-event is-red is-pick/);
 assert.match(html, /第 1 手/);

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -479,13 +480,28 @@ def asset_url(base: str | None, name: str) -> str:
     return name
 
 
+def _clear_readonly(func, path, exc_info) -> None:
+    """Windows 下只读文件（二维码、快捷方式）会让 rmtree 直接失败。"""
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except OSError:
+        pass
+
+
+def _rmtree(path: Path, ignore_errors: bool = False) -> None:
+    """删目录前先去掉只读位；残留的只读附件否则会让构建整个中断。"""
+    if not path.exists():
+        return
+    shutil.rmtree(path, onerror=_clear_readonly, ignore_errors=ignore_errors)
+
+
 def build_clean_bundle(version: str, ship_paths: list[str], args) -> tuple[Path, list[dict]]:
     """生成内嵌完整程序包，供自动更新重启后清装。"""
     # 用户可改的镜像配置不能随清装覆盖；首次安装包仍由 ROOT_FILES 带它。
     ship_paths = [path for path in ship_paths if path not in PATCH_EXCLUDE]
     stage = DIST / f'clean-stage-{version}'
-    if stage.exists():
-        shutil.rmtree(stage)
+    _rmtree(stage)
     stage.mkdir(parents=True)
     try:
         copy_ship_files(stage, ship_paths)
@@ -508,7 +524,7 @@ def build_clean_bundle(version: str, ship_paths: list[str], args) -> tuple[Path,
               f'{len(entries)} 个程序文件）')
         return out, entries
     finally:
-        shutil.rmtree(stage, ignore_errors=True)
+        _rmtree(stage, ignore_errors=True)
 
 
 def build_patch(version: str, paths: list[str], removed: list[str],
@@ -760,14 +776,13 @@ def _cleanup_build(build: Path) -> None:
     if count > 200:
         print(f'提示：{build.name} 有 {count} 个文件，未自动清理（批量删除会被拦）。')
         return
-    shutil.rmtree(build, ignore_errors=True)
+    _rmtree(build, ignore_errors=True)
 
 
 def build_full(version: str, manifest: dict, args) -> dict:
     stamp = time.strftime('%Y%m%d-%H%M%S')
     build = DIST / f'build-{stamp}'
-    if build.exists():
-        shutil.rmtree(build)
+    _rmtree(build)
     build.mkdir(parents=True)
     try:
         runtime = None

@@ -32,6 +32,25 @@ const POOL_HINT = {
   series: '系列赛 · training_series',
   clusters: '营地聚类 · team_clusters',
 };
+const COMPETITION_KEY = 'training-current-competition';
+/* 只有这些表有对应页面；其余关系表（阵容、别名、合并日志…）没有下钻目标，保持惰性。 */
+const DRILL_TABLES = {
+  competitions: (peer) => `#competition/${encodeURIComponent(peer.id || '')}`,
+  teams: (peer) => `#team/${encodeURIComponent(peer.id || '')}`,
+  players: (peer) => `#playerdetail/${encodeURIComponent(peer.label || peer.id || '')}`,
+  player_nickname_pool: (peer) => `#playerdetail/${encodeURIComponent(peer.label || peer.id || '')}`,
+  match_records: (peer) => `#match/${encodeURIComponent(peer.id || '')}`,
+  training_series: (peer) => `#biggame/${encodeURIComponent(peer.id || '')}`,
+  schedules: (peer) => `#session/${encodeURIComponent(peer.id || '')}`,
+  settings: () => '#team-profile',
+  'profiles.json': () => '#profiles',
+  team_clusters: () => '#teams',
+};
+function drillHash(table, peer) {
+  const toHash = DRILL_TABLES[table];
+  if (!toHash) return '';
+  try { return toHash(peer || {}); } catch { return ''; }
+}
 
 export function createDataSourcePage(h = {}) {
   const esc = typeof h.esc === 'function' ? h.esc : _pair;
@@ -66,7 +85,29 @@ export function createDataSourcePage(h = {}) {
   }
 
   function competitionKey() {
-    try { return localStorage.getItem('training-current-competition') || ''; } catch { return ''; }
+    try { return localStorage.getItem(COMPETITION_KEY) || ''; } catch { return ''; }
+  }
+
+  function storeCompetition(id) {
+    try {
+      if (id) localStorage.setItem(COMPETITION_KEY, id);
+      else localStorage.removeItem(COMPETITION_KEY);
+    } catch { /* 隐私模式下保留内存态，不影响看图 */ }
+  }
+
+  /* 本页发起的赛事切换带 source:'sources'：外壳只同步门控，不再整页重载。 */
+  function dispatchCompetition(id) {
+    document.dispatchEvent(new CustomEvent('competition:selected', {
+      detail: { id: id || '', source: 'sources' },
+    }));
+  }
+
+  function onCompetitionSelected(event) {
+    if (!root || event?.detail?.source === 'sources') return;
+    const next = String(event?.detail?.id ?? '') || competitionKey();
+    if (next === selected) return;
+    selected = next;
+    load();
   }
 
   async function api(path) {
@@ -75,7 +116,9 @@ export function createDataSourcePage(h = {}) {
     });
     if (!response.ok) {
       const detail = await response.json().catch(() => ({}));
-      throw new Error(detail.detail || `读取失败（${response.status}）`);
+      const error = new Error(detail.detail || `读取失败（${response.status}）`);
+      error.status = response.status;
+      throw error;
     }
     return response.json();
   }
@@ -94,7 +137,7 @@ export function createDataSourcePage(h = {}) {
     if (text && notify) notify(text);
   }
 
-  async function load() {
+  async function load(allowRetry = true) {
     if (!root) return;
     const token = ++generation;
     controller?.abort();
@@ -109,12 +152,29 @@ export function createDataSourcePage(h = {}) {
       if (token !== generation || !root?.isConnected) return;
       if (!value.ok) throw new Error('接口返回异常');
       payload = value;
-      selected = value.competitionId || selected;
+      const adopted = String(value.competitionId || '');
+      if (adopted) {
+        selected = adopted;
+        /* 404 回退或首次进入时：把接口实际采用的赛事写回本机并同步外壳门控。 */
+        if (competitionKey() !== adopted) {
+          storeCompetition(adopted);
+          dispatchCompetition(adopted);
+        }
+      }
       loading = false;
       paint();
       announce(`已读取 ${fmt(value.summary?.scopedRows || 0)} 条范围内记录，${value.summary?.errors || 0} 处断链、${value.summary?.warnings || 0} 处提醒`);
     } catch (error) {
       if (error?.name === 'AbortError' || token !== generation) return;
+      /* 赛事被删/改 ID：接口 404。清掉失效选择、通知外壳，再无赛事参数重试一次。 */
+      if (error?.status === 404 && selected && allowRetry) {
+        const stale = selected;
+        selected = '';
+        storeCompetition('');
+        dispatchCompetition('');
+        announce(`赛事「${stale}」已不存在，已切换到当前赛事`);
+        return load(false);
+      }
       loading = false;
       failed = error?.message || '读取失败';
       paintBusy();
@@ -175,6 +235,8 @@ export function createDataSourcePage(h = {}) {
       <div class="ds-item-body">
         ${item.detail ? `<p>${esc(item.detail)}</p>` : ''}
         <span>完整 ID</span><code class="ds-item-id">${esc(item.id)}</code>
+        ${Object.entries(item.fields || {}).map(([name, value]) =>
+          `<span class="ds-field-name">${esc(name)}</span><code class="ds-field-value">${esc(Array.isArray(value) ? value.join(', ') : (value == null ? '' : String(value)))}</code>`).join('')}
       </div>
     </details>`).join('');
   }
@@ -350,6 +412,15 @@ export function createDataSourcePage(h = {}) {
     '选手主数据': '名选手', '战队主数据': '支战队', '营地昵称': '个昵称', '赛事': '个赛事',
   };
   const looksLikeId = (v) => /^[a-z][a-z0-9]*-[\w-]{6,}$/i.test(String(v || ''));
+  const linkState = (link) => link?.state || ((link?.peers || []).length ? 'linked' : 'broken');
+
+  /* 有对应页面的对端才给可下钻按钮；原生 button 自带键盘操作与焦点语义。 */
+  function peerChip(peer) {
+    const hash = drillHash(peer.table, peer);
+    return hash
+      ? `<button type="button" class="ds-peer-link" data-drill-hash="${esc(hash)}" title="${esc(peer.id)}">${esc(peer.label)}</button>`
+      : `<span title="${esc(peer.id)}">${esc(peer.label)}</span>`;
+  }
 
   function plainPhrase(entity, link) {
     const out = link.direction === 'out';
@@ -382,21 +453,29 @@ export function createDataSourcePage(h = {}) {
 
   function relayDetailHtml(entity) {
     if (!entity) return '<div class="ds-empty">选一个实体，看它具体连到了谁。</div>';
-    const links = entity.links || [];
+    /* 下钻详情和画布、表格用同一套筛选，避免「画布按状态筛过了、侧栏还在
+       显示对不上/其他类型」的错位。 */
+    const links = focusLinks(entity);
     const subject = entity.label;
-    if (!links.length) return `<div class="ds-empty">「${esc(subject)}」暂时没有连到其他数据。</div>`;
+    if (!links.length) return `<div class="ds-empty">「${esc(subject)}」在当前筛选下没有连线。</div>`;
     return `<div class="ds-rel-entity-head"><b>${esc(subject)}</b><span>共 ${fmt(links.length)} 种联系</span></div>
       <ul class="ds-rel-links ds-rel-links-plain">${links.map((link) => {
         const peers = (link.peers || []).map((p) => p.label);
         const parts = String(link.via || '').split('→');
         const sourceTable = parts[0]?.trim().split('.')[0] || '';
-        const targetTable = parts[1]?.trim().split('.')[0] || '';
-        const unit = FRIENDLY_TABLE[link.direction === 'out' ? targetTable : sourceTable] || '条记录';
+        const targetTable = link.targetTable || (parts[1]?.trim().split('.')[0] || '');
+        const unitTable = link.direction === 'out'
+          ? (parts[1]?.trim().split('.')[0] || targetTable)
+          : sourceTable;
+        const unit = FRIENDLY_TABLE[unitTable] || '条记录';
+        const state = linkState(link);
         const names = peers.length && peers.every(looksLikeId)
           ? `${fmt(peers.length)} ${unit}`
           : (peers.slice(0, 6).join('、') || '暂时没有具体记录');
         const extra = peers.length > 6 && !peers.every(looksLikeId) ? ` 等 ${fmt(peers.length)} 个` : '';
-        return `<li><p>${esc(subject)} ${esc(plainPhrase(entity, link))}：<b>${esc(names)}</b>${esc(extra)}。</p></li>`;
+        return `<li class="is-${esc(state)}"><p>${esc(subject)} ${esc(plainPhrase(entity, link))}：<b>${esc(names)}</b>${esc(extra)}。</p>
+          <p class="ds-rel-link-state"><em class="ds-rel-state is-${esc(state)}">${state === 'broken' ? '对不上' : '已连上'}</em></p>
+          <div class="ds-rel-peers">${(link.peers || []).slice(0, 12).map(peerChip).join('')}</div></li>`;
       }).join('')}</ul>`;
   }
 
@@ -426,7 +505,8 @@ export function createDataSourcePage(h = {}) {
   function focusLinks(entity) {
     return (entity?.links || []).filter((link) => {
       if (relKind && link.kind !== relKind) return false;
-      if (relState && relState !== 'linked' && link.peers?.length) return false;
+      const state = linkState(link);
+      if (relState && state !== relState && !(relState === 'empty' && state === 'broken')) return false;
       return true;
     });
   }
@@ -451,25 +531,38 @@ export function createDataSourcePage(h = {}) {
 
   function focusCanvasHtml(entity) {
     const links = focusLinks(entity);
+    if (!links.length) {
+      return `<div class="ds-canvas-wrap ds-canvas-empty" data-ds-canvas-wrap role="region" aria-label="单个实体的关系画布">
+        <p class="ds-empty">「${esc(entity.label)}」在当前筛选下没有连线。换个状态 / 连线类型，或选另一个实体看看。</p>
+      </div>`;
+    }
     const step = 150;
     const height = Math.max(280, links.length * step + 40);
     const anchorTop = Math.max(24, Math.round((height - 118) / 2));
-    const nodes = links.map((link, i) => `<article class="ds-focus-node" data-node="${i}" style="left:430px;top:${24 + i * step}px">
-      <div class="ds-focus-node-top">
-        <button type="button" class="ds-node-handle" data-ds-node-handle aria-label="拖动这张关系卡片，聚焦后可用方向键移动">⠿</button>
-        <span class="ds-rel-dir">${link.direction === 'out' ? '出线' : '入线'}</span>
-        <b>${esc(link.label)}</b><em>${esc(link.cardinality)}</em>
-      </div>
-      <p class="ds-focus-via">${esc(link.via)}</p>
-      <p class="ds-focus-value">连接值 <code>${esc(link.value)}</code></p>
-      <div class="ds-rel-peers">${(link.peers || []).map((p) =>
-        `<span title="${esc(p.id)}">${esc(p.label)}</span>`).join('') || '<small>没有连到的记录</small>'}
-        ${link.total > (link.peers || []).length ? `<small>还有 ${fmt(link.total - link.peers.length)} 条</small>` : ''}</div>
-    </article>`).join('');
+    const nodes = links.map((link, i) => {
+      const state = linkState(link);
+      const first = (link.peers || []).find((peer) => drillHash(peer.table, peer));
+      const hash = first ? drillHash(first.table, first) : '';
+      return `<article class="ds-focus-node is-${esc(state)}" data-node="${i}" data-line-state="${esc(state)}"${hash ? ` data-drill-hash="${esc(hash)}"` : ''} style="left:430px;top:${24 + i * step}px">
+        <div class="ds-focus-node-top">
+          <button type="button" class="ds-node-handle" data-ds-node-handle aria-label="拖动这张关系卡片，聚焦后可用方向键移动">⠿</button>
+          <span class="ds-rel-dir">${link.direction === 'out' ? '出线' : '入线'}</span>
+          <b>${esc(link.label)}</b><em>${esc(link.cardinality)}</em>
+          <em class="ds-rel-state is-${esc(state)}">${state === 'broken' ? '对不上' : '已连上'}</em>
+        </div>
+        <p class="ds-focus-via">${esc(link.via)}</p>
+        <p class="ds-focus-value">连接值 <code>${esc(link.value)}</code></p>
+        <div class="ds-rel-peers">${(link.peers || []).slice(0, 12).map(peerChip).join('') || '<small>没有连到的记录</small>'}
+          ${link.total > (link.peers || []).length ? `<small>还有 ${fmt(link.total - link.peers.length)} 条</small>` : ''}</div>
+      </article>`;
+    }).join('');
     return `<div class="ds-canvas-wrap" data-ds-canvas-wrap tabindex="0" role="region" aria-label="单个实体的关系画布，可滚动查看">
       <div class="ds-canvas ds-canvas-focus" data-ds-canvas data-focus-root style="width:900px;height:${height}px">
-        <svg class="ds-lines" data-ds-lines aria-hidden="true">
-          <defs><marker id="ds-arrow-ok" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1a7359"/></marker></defs>
+        <svg class="ds-lines" data-ds-lines role="group" aria-label="实体关系连线，按 Tab 聚焦后按回车下钻">
+          <defs>
+            <marker id="ds-arrow-ok" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1a7359"/></marker>
+            <marker id="ds-arrow-bad" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#b4232c"/></marker>
+          </defs>
           <g data-ds-line-group></g>
         </svg>
         <article class="ds-focus-anchor" data-anchor style="left:40px;top:${anchorTop}px">
@@ -523,9 +616,15 @@ export function createDataSourcePage(h = {}) {
       const path = `M ${from.x} ${from.y} C ${from.x + 70} ${from.y}, ${b.x - 70} ${b.y}, ${b.x} ${b.y}`;
       const mx = (from.x + b.x) / 2;
       const my = (from.y + b.y) / 2 - 6;
-      const label = node.querySelector('em')?.textContent || '';
-      return `<g class="ds-line is-linked is-focus" data-line="${i}">
-        <path d="${path}" marker-end="url(#ds-arrow-ok)"/>
+      const state = node.dataset.lineState || 'linked';
+      const hash = node.dataset.drillHash || '';
+      const label = node.querySelector('.ds-focus-node-top > b')?.textContent || '';
+      const aria = `打开「${label}」的关联页面`;
+      const interactive = hash
+        ? ` role="button" tabindex="0" aria-label="${esc(aria)}" data-drill-hash="${esc(hash)}"`
+        : ' aria-hidden="true"';
+      return `<g class="ds-line is-${esc(state)} is-focus${hash ? ' is-drillable' : ''}" data-line="${i}"${interactive}>
+        <path d="${path}" marker-end="url(#ds-arrow-${state === 'broken' ? 'bad' : 'ok'})"/>
         <text x="${mx}" y="${my}" text-anchor="middle">${esc(label)}</text>
       </g>`;
     }).join('');
@@ -647,6 +746,8 @@ export function createDataSourcePage(h = {}) {
   function onCarouselSettled() {
     const index = nearestSlide();
     carouselPending = -1;
+    /* 索引以停下来的真实位置为准：按钮、标记和重绘后的恢复位置才不会各说各话。 */
+    poolIndex = index;
     if (index === carouselSettled) return;
     carouselSettled = index;
     setMarker(index);
@@ -693,6 +794,7 @@ export function createDataSourcePage(h = {}) {
       }
       carouselPending = -1;
       carouselSettled = nearestSlide();
+      poolIndex = carouselSettled;
       setMarker(carouselSettled);
       requestAnimationFrame(drawLines);
     }
@@ -705,9 +807,9 @@ export function createDataSourcePage(h = {}) {
       const select = event.target.closest('[data-ds-comp]');
       if (select) {
         selected = select.value;
-        try {
-          if (selected) localStorage.setItem('training-current-competition', selected);
-        } catch { /* 隐私模式下不写也可以看图 */ }
+        storeCompetition(selected);
+        /* 只通知外壳同步门控/赛事名；本页自己重取数，外壳不要再做整页 load。 */
+        dispatchCompetition(selected);
         load();
         return;
       }
@@ -741,6 +843,14 @@ export function createDataSourcePage(h = {}) {
     }, true);
 
     node.addEventListener('click', (event) => {
+      if (event.target.closest('[data-ds-node-handle]')) return;
+      const drill = event.target.closest('[data-drill-hash]');
+      if (drill) {
+        event.preventDefault();
+        location.hash = drill.dataset.drillHash;
+        announce(`已跳转到 ${drill.dataset.drillHash}`);
+        return;
+      }
       if (event.target.closest('[data-ds-refresh]')) {
         event.preventDefault();
         load();
@@ -818,16 +928,37 @@ export function createDataSourcePage(h = {}) {
     node.addEventListener('pointercancel', endNodeDrag);
     node.addEventListener('lostpointercapture', endNodeDrag);
     node.addEventListener('keydown', (event) => {
-      const handle = event.target.closest('[data-ds-node-handle]');
-      if (!handle) return;
-      const step = event.shiftKey ? 40 : 15;
-      const offsets = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-      const delta = offsets[event.key];
-      if (!delta) return;
-      event.preventDefault();
-      commitNodeMove(handle.closest('.ds-focus-node'), delta[0], delta[1]);
+      /* 拖动手柄优先于卡片下钻，方向键移动卡片，Enter/Space 不跳转。 */
+      if (event.target.closest('[data-ds-node-handle]')) {
+        const handle = event.target.closest('[data-ds-node-handle]');
+        if (event.key === 'Enter' || event.key === ' ') event.preventDefault();
+        const step = event.shiftKey ? 40 : 15;
+        const offsets = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+        const delta = offsets[event.key];
+        if (delta) {
+          event.preventDefault();
+          commitNodeMove(handle.closest('.ds-focus-node'), delta[0], delta[1]);
+        }
+        return;
+      }
+      /* SVG 线不是原生按钮：Enter 按下触发、Space 按下只拦滚动，抬起才触发（同原生 button）。 */
+      const drill = event.target.closest?.('[data-drill-hash]');
+      if (drill && drill.tagName.toLowerCase() !== 'button') {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          location.hash = drill.dataset.drillHash;
+        } else if (event.key === ' ') event.preventDefault();
+        return;
+      }
     });
-    node.addEventListener('route:repainted', paint);
+    node.addEventListener('keyup', (event) => {
+      if (event.target.closest('[data-ds-node-handle]')) return;
+      const drill = event.target.closest?.('[data-drill-hash]');
+      if (drill && drill.tagName.toLowerCase() !== 'button' && event.key === ' ') {
+        event.preventDefault();
+        location.hash = drill.dataset.drillHash;
+      }
+    });
   }
 
   function mount(node) {
@@ -835,13 +966,15 @@ export function createDataSourcePage(h = {}) {
     if (root && root !== node) dispose();
     root = node;
     if (!root.innerHTML.trim()) root.innerHTML = html();
-    if (!selected) selected = competitionKey();
-    bound = false;
+    /* 每次挂载都以外壳当前赛事为准，不能沿用上次的内存态。 */
+    selected = competitionKey();
     bind(root);
+    document.addEventListener('competition:selected', onCompetitionSelected);
     load();
   }
 
   function dispose() {
+    document.removeEventListener('competition:selected', onCompetitionSelected);
     controller?.abort();
     controller = null;
     generation += 1;
@@ -851,6 +984,11 @@ export function createDataSourcePage(h = {}) {
     carouselRaf = 0;
     carouselPending = -1;
     carouselSettled = -1;
+    poolIndex = 0;
+    payload = null;
+    selected = '';
+    failed = '';
+    loading = false;
     root = null;
     bound = false;
   }

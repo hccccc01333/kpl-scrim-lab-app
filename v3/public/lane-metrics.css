@@ -1,0 +1,63 @@
+/* 同分路对比共享样式：自定义指标选择器 + 四档评级徽章。
+   加载顺序在 platinum-ds.css 之前即可；样式只用主题 token。 */
+
+.mo-head-actions, .thd-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.md-duel-picker { display: flex; justify-content: flex-end; padding: 0 12px 8px; }
+.lm-picker { position: relative; display: inline-flex; align-items: center; }
+.lm-picker-btn { display: inline-flex; align-items: center; gap: 6px; }
+.lm-picker-count {
+  min-inline-size: 18px; padding: 0 5px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent, #2166c7) 14%, transparent);
+  color: var(--accent-ink, #1d4f9c); font-size: 11px; font-weight: 700; text-align: center;
+}
+.lm-pop {
+  position: absolute; inset-block-start: calc(100% + 6px); inset-inline-end: 0; z-index: 40;
+  inline-size: min(360px, 88vw); padding: 12px;
+  border: 1px solid var(--line, #e2e6ec); border-radius: 12px;
+  background: var(--paper, #fff); box-shadow: 0 12px 32px #0000001f;
+}
+.lm-pop[hidden] { display: none; }
+.lm-pop-head { display: grid; gap: 2px; margin-block-end: 8px; }
+.lm-pop-head b { font-size: 13px; }
+.lm-pop-head small { color: var(--muted, #6f6a60); font-size: 11px; }
+.lm-pop-list {
+  display: grid; gap: 2px; max-block-size: 320px; overflow: auto;
+  padding: 4px; border: 1px solid var(--line, #e2e6ec); border-radius: 9px;
+}
+.lm-option {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; border-radius: 7px; font-size: 12px; cursor: pointer;
+}
+.lm-option:hover { background: var(--soft, #f5f7fa); }
+.lm-option.is-disabled { opacity: .5; cursor: not-allowed; }
+.lm-option > span { display: grid; gap: 1px; min-inline-size: 0; }
+.lm-option b { font-size: 12px; font-weight: 650; }
+.lm-option small { color: var(--muted, #6f6a60); font-size: 10px; }
+.lm-option .lm-rule { color: var(--accent-ink, var(--accent, #1d4f9c)); }
+.lm-option input { accent-color: var(--accent, #2166c7); }
+.lm-pop-foot { display: flex; justify-content: flex-end; gap: 8px; margin-block-start: 10px; }
+.lm-pop-foot button { min-block-size: 30px; font-size: 12px; }
+
+.lm-grade {
+  display: inline-flex; align-items: center; margin-inline-start: 5px;
+  padding: 1px 7px; border-radius: 999px;
+  font-size: 10px; font-style: normal; font-weight: 700; white-space: nowrap;
+}
+.lm-grade.is-elite { background: var(--accent, #1d4f9c); color: #fff; }
+.lm-grade.is-good { background: var(--success-soft, #e5f3ea); color: var(--success, #2f7a46); }
+.lm-grade.is-pass { background: var(--warning-soft, #fff3d6); color: var(--warning, #8a5a12); }
+.lm-grade.is-low { background: var(--danger-soft, #fdeaea); color: var(--danger, #a33); }
+.lm-grade.is-na { background: var(--soft, #f1f4f7); color: var(--muted, #6f6a60); }
+
+.lm-feedback { margin: 12px 0 0; color: var(--muted); font: 400 var(--fs-1)/1.65 var(--font); }
+.lm-feedback[data-tone="error"] { color: var(--danger); }
+.lm-announcement { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
+.lm-picker[aria-busy="true"] { cursor: progress; }
+.lm-picker[aria-busy="true"] .lm-pop { opacity: .85; }
+.lm-pop-foot { flex-wrap: wrap; }
+.lm-pop-foot button { min-block-size: 40px; }
+@media (pointer: coarse) {
+  .lm-option { min-block-size: 48px; font-size: 14px; }
+  .lm-option input { inline-size: 20px; block-size: 20px; }
+  .lm-pop-foot button { min-block-size: 48px; }
+}

@@ -2760,38 +2760,73 @@ async def camp_delete_match(request: Request):
     # 之前只删数据库行的版本会留下 bundle 文件，列表还能把这一局读回来；
     # 那种「半删」状态也得能再点一次删干净，所以文件在就允许继续。
     bundle = MATCHES_DIR / f'{key}.json'
+
+    def _bundle_match(path):
+        try:
+            body = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+        match = body.get('match') if isinstance(body, dict) else None
+        return match if isinstance(match, dict) else {}
+
+    # 同一局在库里有两种身份：数据包的 channel-<id>，和营地 seq 的 camp:<seq>。
+    # 只删其中一边，另一边仍会被分析页/选手榜读出来，所以先把两边都解析出来。
+    seq = key[5:] if key.startswith(('camp:', 'camp-')) else ''
+    seq = seq.strip()
+    match = _bundle_match(bundle) if bundle.is_file() else {}
+    seq = str((match.get('campBp') or {}).get('gameSeq') or '').strip() or seq
+    official = str((match.get('officialReplay') or {}).get('id') or '')
+    if not seq and official.startswith('camp-'):
+        seq = official[5:]
+    bundles = [bundle] if bundle.is_file() else []
+    # 从营地 key 删除时，bundle 名是 channel-…，必须按 gameSeq 找回同一局的数据包。
+    if seq and not key.startswith('channel-'):
+        for path in MATCHES_DIR.glob('*.json'):
+            if path == bundle:
+                continue
+            other = _bundle_match(path)
+            other_seq = str((other.get('campBp') or {}).get('gameSeq') or '').strip()
+            other_off = str((other.get('officialReplay') or {}).get('id') or '')
+            if other_seq == seq or other_off == f'camp-{seq}':
+                bundles.append(path)
+    keys = [key]
+    if seq and f'camp:{seq}' != key:
+        keys.append(f'camp:{seq}')
+
     with db() as c:
         row = c.execute('SELECT match_key, date, source FROM match_records WHERE match_key=?',
                         (key,)).fetchone()
-        if row is None and not bundle.is_file():
+        if row is None and not bundles and not seq:
             raise HTTPException(404, '这条对局不在库里')
         # 对局本身 + 所有按 key 挂着的派生数据一起删，不留孤儿行。
-        for table in _CAPTURED_MATCH_CHILD_TABLES:
-            c.execute(f'DELETE FROM {table} WHERE match_key=?', (key,))
-        c.execute('DELETE FROM account_player_links WHERE game_match_key=?', (key,))
-        c.execute('DELETE FROM match_records WHERE match_key=?', (key,))
-        # channel-<id>.json 是 StudioRepository 的另一份数据源，必须一起删掉。
-        if bundle.is_file():
-            bundle.unlink()
+        for match_key in keys:
+            for table in _CAPTURED_MATCH_CHILD_TABLES:
+                c.execute(f'DELETE FROM {table} WHERE match_key=?', (match_key,))
+            c.execute('DELETE FROM account_player_links WHERE game_match_key=?', (match_key,))
+            c.execute('DELETE FROM match_records WHERE match_key=?', (match_key,))
+        # channel-<id>.json 是 StudioRepository / 分析页的另一份数据源，必须一起删掉。
+        for path in bundles:
+            if path.is_file():
+                path.unlink()
+        # 营地详情面板是选手榜/战队页的数据源；不删的话，即使数据包没了，
+        # 这一局仍会留在 players-board 的逐局记录里。
+        if seq and _safe_game_seq(seq):
+            cached = _camp_detail_path(seq)
+            if cached.is_file():
+                cached.unlink()
         # 赛事的「关键对局」也可能指着这条，一起摘掉，避免赛事页留下断链。
         for comp in c.execute('SELECT id, key_match_keys FROM competitions').fetchall():
             try:
-                keys = json.loads(comp['key_match_keys'] or '[]')
+                comp_keys = json.loads(comp['key_match_keys'] or '[]')
             except (TypeError, ValueError):
                 continue
-            if isinstance(keys, list) and key in keys:
+            if isinstance(comp_keys, list) and any(k in comp_keys for k in keys):
                 c.execute('UPDATE competitions SET key_match_keys=? WHERE id=?',
-                          (json.dumps([k for k in keys if k != key]), comp['id']))
+                          (json.dumps([k for k in comp_keys if k not in keys]), comp['id']))
         # 「已入库」的判定来自 channels.body.saved.status 和 sources.camp.players，
         # 只删对局不清这里，营地列表还是会把它标成已同步、不让勾选。
-        seq = key[5:] if key.startswith(('camp:', 'camp-')) else ''
         reset = 0
         if seq:
-            # 本地详情缓存不删的话，重新同步会直接命中旧文件，不是真的重爬。
-            if _safe_game_seq(seq):
-                cached = _camp_detail_path(seq)
-                if cached.is_file():
-                    cached.unlink()
             official_id = 'camp-' + seq
             for channel in c.execute('SELECT id, body FROM channels').fetchall():
                 try:
@@ -2815,8 +2850,13 @@ async def camp_delete_match(request: Request):
              'manual', 'coach', '采集页删除已采集对局', time.time()))
     if V3_MODULE is not None:
         V3_MODULE.invalidate_snapshot()
-    return {'ok': True, 'key': key, 'channelsReset': reset}
-
+    # 分析 API 用自己的仓库实例；显式作废，避免删完 1 秒内切页仍读到旧快照。
+    try:
+        import analysis_api
+        analysis_api.invalidate_all()
+    except Exception:  # noqa: BLE001 - 旧版本没有这个函数时保持原行为
+        pass
+    return {'ok': True, 'key': key, 'channelsReset': reset, 'keys': keys}
 
 @app.post('/api/camp/sync')
 def camp_sync_start(value: dict):

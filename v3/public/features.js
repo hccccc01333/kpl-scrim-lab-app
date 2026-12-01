@@ -1,15 +1,15 @@
 import { equipIcons } from './equipment-icons.js';
 import { glyph } from './ui-icons.js';
 import { createResearch } from './research.js?v=20261128ui5';
-import { createCapture } from './capture-page.js?v=20261128ui5';
+import { createCapture } from './capture-page.js?v=20261128frame7';
 import { createSources } from './sources-page.js';
 import { createReview } from './review-page.js';
 import { createPlayers } from './players-page.js?v=20261128ui5';
 import { createHeroCompare } from './hero-compare.js?v=20261128ui5';
-import { createHeroUsagePage, createLaneMetricsPage, createComboCardsPage } from './team-hero-insight.js?v=20261128ui5';
+import { createHeroUsagePage, createLaneMetricsPage, createComboCardsPage } from './team-hero-insight.js?v=20261129metrics2';
 import { createCoachBoard } from './coach-viz.js?v=20261128ui5';
-import { createPlayerCompare } from './player-compare.js?v=20261128ui5';
-import { createTeamDossier } from './team-dossier.js?v=bplab2-20261126';
+import { createPlayerCompare } from './player-compare.js?v=20261130fixes1';
+import { createTeamDossier } from './team-dossier.js?v=20261128compstyle1';
 import {
   isFocused, reasonsOf, focusNote, focusStats, REASONS, focusUi, applyFocusFilters,
 } from './focus-matches.js';
@@ -45,7 +45,7 @@ export function createFeatures(h) {
   /* 战队详情：v4 整页重做在 team-dossier.js，外壳只传工具函数与路由。 */
   const teamDossier = createTeamDossier({esc, fmt, pct, time, portrait, route, teamName: h.teamName});
   const endpoints = {
-    teams:['studio/teams'], team:['studio/teams'], teamtraining:['v3/team-training'],
+    teams:['studio/teams'], team:['studio/teams'],
     capture:['sources'], playerarchive:['v3/players-board','v3/identity/players'], ownership:['studio/opponents'], coach:['v3/bp-board','studio/coach'], playercompare:['v3/players-board'], playerdetail:['v3/players-board','v3/custom-combos','v3/kpl/lane-baseline'], heroes:['studio/camp-compare'], hero:['studio/camp-compare'], herocompare:['studio/camp-compare'], teamheroes:['v3/team-hero-insight'], lanemetrics:['v3/team-hero-insight'], comboperf:['v3/team-hero-insight'], featured:['matches','tempo'],
     reports:['v3/research/reports'], report:['v3/research/reports'], economy:['v3/economy'],
     session:['studio/workspace/sessions'],
@@ -273,7 +273,6 @@ export function createFeatures(h) {
      列表只做「身份 → 最近交手 → 数据格 → 折叠选手 → 详情 / 命名」；
      综合得分和排名下线——单局样本撑不起强弱关系，列表与详情都不再给总分。 */
   const TM_LANES = ['对抗路', '打野', '中路', '发育路', '游走'];
-  const TM_NOTE = '营地终局面板 · 交手日以营地记录为准。';
   const TEAM_VIEW_STORAGE = 'training-teams-view-v1';
   const TEAM_SORTS = ['recent', 'games', 'rate', 'name'];
   const TEAM_TAG_PRESETS = ['巅峰2100', '百强', '国赛队', 'KPL', 'K甲'];
@@ -331,8 +330,6 @@ export function createFeatures(h) {
     const ia = TM_LANES.indexOf(a.lane), ib = TM_LANES.indexOf(b.lane);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
-  const tmCrest = (name) => `<span class="tm-crest">${esc((name || '?').slice(0, 1))}</span>`;
-  const tmRecord = (t) => `${fmt(t.wins)} 胜 ${fmt(t.losses)} 负`;
   const tmResult = (g) => g.win === true ? ['win', '胜'] : g.win === false ? ['loss', '负'] : ['muted', '未知'];
   const tmTeamOf = (teams, id) => teams.find((t) => t.id === id)?.displayName || '未归属';
   const hasNum = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -514,58 +511,6 @@ export function createFeatures(h) {
       team: id || '',
     });
   }
-  /* 对比模式：最多选两支，右栏并排；不写 URL，退出时回到最后点的那支。 */
-  function renderTeamCompare(root) {
-    if (!root) return;
-    const on = root.dataset.teamCompare === '1';
-    const picks = (root.dataset.teamPicked || '').split(',').filter(Boolean).slice(0, 2);
-    const toggle = root.querySelector('[data-team-compare-toggle]');
-    if (toggle) {
-      toggle.setAttribute('aria-pressed', String(on));
-      toggle.innerHTML = on ? `${gi('refresh', 16)}退出对比` : `${gi('compare', 16)}并排对比`;
-    }
-    const detail = root.querySelector('[data-team-detail]');
-    if (detail) {
-      detail.classList.toggle('is-compare', on);
-      detail.dataset.picks = String(picks.length);
-    }
-    if (!on) return;
-    root.querySelectorAll('[data-team-row]').forEach((item) => {
-      const picked = picks.includes(item.dataset.teamId);
-      item.classList.toggle('is-picked', picked);
-      item.setAttribute('aria-pressed', String(picked));
-    });
-    root.querySelectorAll('[data-team-panel]').forEach((panel) => { panel.hidden = !picks.includes(panel.dataset.teamPanel); });
-    const hint = root.querySelector('[data-team-compare-hint]');
-    if (hint) hint.hidden = picks.length === 2;
-    const empty = root.querySelector('[data-team-empty-panel]');
-    if (empty) empty.hidden = true;
-  }
-  function setTeamCompare(root, on) {
-    if (!root) return;
-    if (on) {
-      root.dataset.teamCompare = '1';
-      root.dataset.teamPicked = root.dataset.teamSelected || '';
-      renderTeamCompare(root);
-      return;
-    }
-    const picks = (root.dataset.teamPicked || '').split(',').filter(Boolean);
-    root.dataset.teamCompare = '0';
-    root.dataset.teamPicked = '';
-    renderTeamCompare(root);
-    selectTeam(root, picks[picks.length - 1] || root.dataset.teamSelected || '');
-  }
-  function toggleTeamPick(root, id) {
-    const picks = (root.dataset.teamPicked || '').split(',').filter(Boolean);
-    const index = picks.indexOf(id);
-    if (index >= 0) picks.splice(index, 1);
-    else {
-      if (picks.length >= 2) picks.shift();
-      picks.push(id);
-    }
-    root.dataset.teamPicked = picks.join(',');
-    renderTeamCompare(root);
-  }
   function syncTeamList(root) {
     if (!root) return;
     const rawQuery = root.querySelector('[data-team-search]')?.value || '';
@@ -611,15 +556,8 @@ export function createFeatures(h) {
       const no = row.querySelector('[data-team-no]');
       if (no) no.textContent = tbPad(index + 1);
     });
-    if (root.dataset.teamCompare === '1') {
-      /* 对比模式下筛掉的对手要从已选里剔除，别让右栏留着看不见的一支。 */
-      const visibleIds = new Set(visible.map((row) => row.dataset.teamId));
-      root.dataset.teamPicked = (root.dataset.teamPicked || '').split(',').filter((id) => visibleIds.has(id)).join(',');
-      renderTeamCompare(root);
-    } else {
-      const current = visible.find((row) => row.dataset.teamId === root.dataset.teamSelected) || visible[0];
-      selectTeam(root, current ? current.dataset.teamId : '');
-    }
+    const current = visible.find((row) => row.dataset.teamId === root.dataset.teamSelected) || visible[0];
+    selectTeam(root, current ? current.dataset.teamId : '');
     const counter = root.querySelector('[data-team-count]');
     if (counter) counter.textContent = shown === rows.length ? `${fmt(shown)} 支` : `${fmt(shown)} / ${fmt(rows.length)} 支`;
     const hint = root.querySelector('[data-team-empty]');
@@ -825,7 +763,6 @@ export function createFeatures(h) {
           <div class="tb-rail-title"><h2>对手索引</h2><small>共 ${fmt(games)} 局交手</small></div>
           <div class="tb-rail-head-actions">
             <span class="tb-rail-count" data-team-count aria-live="polite">${fmt(teams.length)} 支</span>
-            <button type="button" class="tb-compare-btn" data-team-compare-toggle aria-pressed="false" title="并排对比两支对手">${gi('compare', 16)}并排对比</button>
           </div>
         </div>
         ${toolbar}
@@ -834,7 +771,6 @@ export function createFeatures(h) {
           <p class="tb-empty" data-team-empty hidden>没有符合条件的对手。<button type="button" class="tb-empty-reset" data-team-reset>清空筛选</button></p>
           ${teams.length ? '' : empty('当前没有识别到对手战队。')}
         </div>
-        <p class="tb-scroll-note">列表可滚动 · 共 ${fmt(teams.length)} 支对手</p>
         <div class="tb-rail-foot">
           <div class="tb-bench">
             <span>本队整体基准</span>
@@ -849,7 +785,6 @@ export function createFeatures(h) {
           <small>换个关键词，或把命名状态切回「全部」。</small>
           <button type="button" class="tb-empty-reset" data-team-reset>清空筛选</button>
         </div>
-        <div class="tb-compare-hint" data-team-compare-hint hidden><b>${gi('compare', 16)}再选一支对手，开始并排对比</b></div>
       </div>
     </section>`;
     return `<div class="page feature-page tb-page" data-tm-page>${hero}${board}</div>`;
@@ -872,13 +807,6 @@ export function createFeatures(h) {
     '多点进攻': '多个位置有威胁，找不同位置的机会',
     '保核运营': '围绕主要输出点发育，靠兵线与资源找接团机会',
     '多线牵制': '多个位置承担资源与边线任务',
-  };
-  const TD_DUEL_METRICS = {
-    '对抗路': [['分均承伤', 'dtpm'], ['参团率', 'participation'], ['场均推塔', 'towersPerGame'], ['分均经济', 'gpm']],
-    '打野': [['分均经济', 'gpm'], ['参团率', 'participation'], ['场均击杀参与', 'killPart'], ['队伍控龙', 'teamDragons']],
-    '中路': [['分均输出', 'dpm'], ['分均经济', 'gpm'], ['参团率', 'participation']],
-    '发育路': [['分均经济', 'gpm'], ['分均输出', 'dpm'], ['参团率', 'participation']],
-    '游走': [['分均承伤', 'dtpm'], ['参团率', 'participation'], ['分均控制', 'controlPerMin'], ['分均治疗', 'healPerMin']],
   };
   const LU_FAMILY_NOTES = {
     '边野': '前排职责 / 野区资源 / 切入能力', '中野': '伤害核心 / 控制配置与节奏',
@@ -965,110 +893,6 @@ export function createFeatures(h) {
     /* v4 页面在 team-dossier.js：时间窗 × 赛制、逐手 BP、阵容结构、英雄池与
        条件胜率森林图都在那边，这里只保留路由与数据透传。 */
     return teamDossier.render(value, key, compareData, bpData, deepData, behaviorData);
-  }
-  /* ── 战队训练（2026-11-08）──────────────────────────────────────────
-     2026-11-14：跨队的「战队风格」「战队阵容」两页与单支战队分析重复，已下线；
-     风格四象限、阵容体系、轮换与曾效力仍在点进战队后的详情页里，
-     旧链接 #teamstyle / #teamroster 由 app.js 回落到 #teams。 */
-  function teamTraining(value) {
-    /* 赛训组只按训练赛 / 正式赛的对局工作：这里只保留营地交手日，训练课不进入主流程。 */
-    const teams = [...(value.teams || [])].map((team) => ({
-      ...team,
-      campSessions: (team.sessions || []).filter((session) => session.source !== 'plan'),
-    })).sort((a, b) => {
-      const recent = (team) => String(team.campSessions[0]?.date || team.lastSeen || '');
-      return recent(b).localeCompare(recent(a)) || String(a.displayName || '').localeCompare(String(b.displayName || ''), 'zh');
-    });
-    const totalDays = teams.reduce((sum, team) => sum + team.campSessions.length, 0);
-    const totalMatches = teams.reduce((sum, team) => sum + (team.matches || 0), 0);
-    const latest = teams[0] ? String(teams[0].campSessions[0]?.date || teams[0].lastSeen || '—') : '—';
-    const sessionCard = (session) => {
-      const result = (session.wins || session.losses)
-        ? `${fmt(session.wins)} 胜 ${fmt(session.losses)} 负` : '结果未记录';
-      return `<article class="ttn-session is-camp" data-ttn-session-day="${esc(session.date || '')}">
-        <header>
-          <span class="ttn-date"><b>${text(session.date || '日期未定')}</b><small>${text(session.time || '')}</small></span>
-          <span class="ttn-badge is-camp">交手日</span>
-          <span class="ttn-meta">${text(session.session || '营地记录')}</span>
-          <span class="ttn-result">${result}${session.duration ? ` · ${time(session.duration)}` : ''}</span>
-        </header>
-      </article>`;
-    };
-    const sessionsByDay = (sessions) => {
-      const groups = new Map();
-      for (const session of sessions) {
-        const day = String(session.date || '日期未定');
-        if (!groups.has(day)) groups.set(day, []);
-        groups.get(day).push(session);
-      }
-      return [...groups.entries()].map(([day, rows]) => `<section class="ttn-day-group" data-ttn-day="${esc(day)}">
-        <h4 class="ttn-day-title"><span>${esc(day)}</span><small>${fmt(rows.length)} 次交手记录</small></h4>
-        <div class="ttn-day-sessions">${rows.map(sessionCard).join('')}</div>
-      </section>`).join('');
-    };
-    const listRows = teams.map((team, index) => {
-      const days = team.campSessions.length;
-      const last = String(team.campSessions[0]?.date || team.lastSeen || '—');
-      return `<button type="button" class="ttn-item${index === 0 ? ' is-active' : ''}"
-        data-tt-select="${esc(team.id)}" data-name="${esc(String(team.displayName || '').toLowerCase())}">
-        ${tmCrest(team.displayName)}
-        <span class="ttn-item-main"><b>${text(team.displayName)}</b>
-          <small>${fmt(days)} 个交手日 · 最近 ${text(last)}</small></span>
-        <span class="ttn-item-state is-camp">${fmt(days)} 日</span>
-      </button>`;
-    }).join('');
-    const panels = teams.map((team, index) => {
-      const sessions = team.campSessions;
-      return `<section class="ttn-panel" data-tt-panel="${esc(team.id)}" ${index === 0 ? '' : 'hidden'}>
-        <header class="ttn-panel-head">
-          ${tmCrest(team.displayName)}
-          <div><h3>${text(team.displayName)}</h3>
-            <p>${fmt(team.matches)} 局 · 本队 ${tmRecord(team)} · 最近 ${text(team.lastSeen || '—')}</p></div>
-          <a class="control" href="${route('team', team.id)}">${gi('compare', 16)}战队分析</a>
-        </header>
-        <div class="ttn-timeline ttn-timeline-scroll" tabindex="0" role="region" aria-label="${esc(team.displayName || '对手')}的按日交手记录">
-          ${sessions.length ? sessionsByDay(sessions) : empty('这支对手还没有营地交手日。')}
-        </div>
-        <p class="ttn-scroll-note">按日分组 · 记录较多时可在此区域滚动</p>
-      </section>`;
-    }).join('');
-    const head = lede([
-      ['对手战队', `${fmt(teams.length)} 支`, '营地阵容聚类'],
-      ['交手日', `${fmt(totalDays)} 次`, '按营地记录自动归集'],
-      ['对局', `${fmt(totalMatches)} 局`, '训练赛 + 正式赛'],
-      ['最近交手', text(latest), '按营地记录'],
-    ]);
-    return withPage('交手记录', '按对手汇总营地交手日；仅统计训练赛与正式赛对局。',
-      head + `<p class="ttn-description">${esc(TM_NOTE)} 左侧索引与右侧记录均可滚动；右侧按日期分组，搜索无结果时会显示明确空态。</p>
-      <div class="ttn-layout">
-        <aside class="section ttn-side">
-          <div class="section-heading"><div><h2>${gi('opponent')}对手交手榜</h2></div></div>
-          <div class="ttn-search"><input data-ttn-search placeholder="搜索对手" aria-label="搜索对手"></div>
-          <div class="ttn-list ttn-list-scroll" data-ttn-list tabindex="0" role="region" aria-label="可滚动的对手交手榜">${listRows || empty('还没有可归集的对手。')}</div>
-          <p class="ttn-scroll-note">索引可滚动 · 共 ${fmt(teams.length)} 支对手</p>
-        </aside>
-        <div class="ttn-detail" data-ttn-detail>${panels || empty('还没有可归集的对手。')}
-          <div class="ttn-detail-empty" data-ttn-empty hidden><b>没有匹配的对手</b><span>请修改搜索词，或从左侧选择其他战队。</span></div>
-        </div>
-      </div>`, false);
-  }
-  function syncTeamTraining(root) {
-    if (!root) return;
-    const q = (root.querySelector('[data-ttn-search]')?.value || '').trim().toLowerCase();
-    const items = [...root.querySelectorAll('[data-tt-select]')];
-    let shown = 0;
-    for (const item of items) {
-      const ok = !q || String(item.dataset.name || '').includes(q);
-      item.hidden = !ok;
-      if (ok) shown++;
-    }
-    const emptyState = root.querySelector('[data-ttn-empty]');
-    if (emptyState) emptyState.hidden = items.length === 0 || shown > 0;
-    if (!shown) {
-      root.querySelectorAll('[data-tt-panel]').forEach((panel) => { panel.hidden = true; });
-    } else if (!items.some((item) => !item.hidden && item.classList.contains('is-active'))) {
-      items.find((item) => !item.hidden)?.click();
-    }
   }
   function ownership(value) {
     const teams = value.teams || [];
@@ -1220,7 +1044,7 @@ export function createFeatures(h) {
       </table>
     </div>`;
     return withPage('英雄榜', '',
-      block('英雄表现', '', `<div class="hero-board">${controls}${table}</div>`, '', 'data-tour="hero-board"') + `<details class="desk-disclosure"><summary>英雄池规模与样本</summary>${stats([['本队英雄数', fmt(pool.own?.heroes), '已出现英雄'], ['英雄池深度', fmt(pool.own?.effective, 1), '按选用集中度折算 · 越高越分散'], ['本队出场', fmt(pool.own?.picks), '英雄选用次数'], ['营地局数', fmt(value.games), '样本范围']])}</details>`, true, '', true, false, false);
+      block('英雄表现', '', `<div class="hero-board">${controls}${table}</div>`, '', 'data-tour="hero-board" data-headless="title"') + `<details class="desk-disclosure"><summary>英雄池规模与样本</summary>${stats([['本队英雄数', fmt(pool.own?.heroes), '已出现英雄'], ['英雄池深度', fmt(pool.own?.effective, 1), '按选用集中度折算 · 越高越分散'], ['本队出场', fmt(pool.own?.picks), '英雄选用次数'], ['营地局数', fmt(value.games), '样本范围']])}</details>`, true, '', true, false, false);
   }
   /* 英雄详情：照 KPL 赛研 hero.html 的对象页范式 —— 顶部返回 + KPI 统计条 +
      各位置表现 / 双人搭档 / 三人体系 / 选手出装 /
@@ -1521,6 +1345,7 @@ export function createFeatures(h) {
     identityTeamOptions = (identity.teams || []).map((t) => ({id: t.id, name: t.name}));
     if (!identityTeamOptions.length) identityTeamOptions = (teams.teams || []).map((t) => ({id: t.id, name: t.name}));
     const ownTeam = identity.ownTeam || {};
+    const ownTeamId = String(ownTeam.id || 'team-own');
     const idState = {
       all: identityRows.length,
       unmapped: identityRows.filter((r) => !r.mapped).length,
@@ -1537,10 +1362,10 @@ export function createFeatures(h) {
     const clusterTeams = (clusters && clusters.teams) || [];
     const clusterIds = new Set(clusterTeams.map((t) => t.id));
     const opponentTeams = clusterIds.size
-      ? teamList.filter((t) => clusterIds.has(t.id))
-      : teamList.filter((t) => t.id !== 'team-own');
+      ? teamList.filter((t) => t.id !== ownTeamId && clusterIds.has(t.id))
+      : teamList.filter((t) => t.id !== ownTeamId);
     const manualTeams = clusterIds.size
-      ? teamList.filter((t) => t.id !== 'team-own' && !clusterIds.has(t.id))
+      ? teamList.filter((t) => t.id !== ownTeamId && !clusterIds.has(t.id))
       : [];
     const namedTeams = opponentTeams.filter((t) => !isPlaceholderTeam(t.name));
     const teamNumber = (t) => Number((String(t.name || '').match(/#(\d+)/) || [])[1] || 9999);
@@ -1675,10 +1500,10 @@ export function createFeatures(h) {
       </div>
       <span class="sx-toolbar-count" data-sx-team-count>共 ${teamList.length} 支</span>
     </div>`;
-    const teamRank = (t) => t.id === 'team-own' ? 0 : isPlaceholderTeam(t.name) ? 1 : 2;
+    const teamRank = (t) => t.id === ownTeamId ? 0 : isPlaceholderTeam(t.name) ? 1 : 2;
     const sortedTeams = [...teamList].sort((a, b) => teamRank(a) - teamRank(b) || teamNumber(a) - teamNumber(b) || String(a.name).localeCompare(String(b.name), 'zh'));
     const teamRows = sortedTeams.map((t, i) => {
-      const own = t.id === 'team-own';
+      const own = t.id === ownTeamId;
       const manual = !own && !clusterIds.has(t.id);
       const named = !isPlaceholderTeam(t.name);
       return `<details class="sx-team-item" data-sx-team data-sx-own="${own ? '1' : '0'}" data-sx-manual="${manual ? '1' : '0'}" data-sx-name="${esc((t.name + ' ' + (t.coach || '')).toLowerCase())}" data-sx-named="${named ? '1' : '0'}" ${i >= 6 ? 'hidden' : ''}>
@@ -2825,7 +2650,7 @@ export function createFeatures(h) {
         </div>
       </div>`+linkDialog, false, `<a class="control" href="#session/${encodeURIComponent(s.id || '')}?report=1">${gi('export')}导出报告</a><a class="control" href="#plan">${gi('edit')}编辑计划</a>`, false, true);
   }
-  const renders={ingest:v=>captureIngestPage.render(v),capture:v=>sourcePages.render('capture',v),shots:v=>sourcePages.render('shots',v),videos:v=>sourcePages.render('videos',v),replays:v=>sourcePages.render('replays',v),review:(v,k)=>reviewPage.render(k,v),playerarchive:v=>playerPages.archivePage(v[0],v[1]),reports:v=>research.reports(v[0]),report:v=>research.report(v[1]),hero:(v,k)=>heroDetail(v[0],v[1],v[2],v[3],v[4],k),featured:v=>focusPage(v[0],v[1]),playercompare:v=>playerCompare.render(v[0]),playerdetail:(v,k)=>playerPages.soloPage(v[0],k,v[3],v[1],v[2]),herocompare:v=>heroCompare.render(v[0]),teamheroes:v=>heroUsagePage.render(v[0]),lanemetrics:v=>laneMetricsPage.render(v[0]),comboperf:v=>comboCardsPage.render(v[0]),teams:(v,k)=>teamsPage(v[0],k),team:(v,k)=>teamsPage(v[0],k,v[1],v[2],v[3],v[4]),teamtraining:v=>teamTraining(v[0]),ownership:v=>ownership(v[0]),coach:v=>coachBoard.render(v[0],v[1]),heroes:v=>heroes(v[0]),economy:v=>economy(v[0]),setup:v=>setup(...v),pending:v=>pending(v[0],v[1],v[2]),plan:v=>plan(v[0],v[1],v[2],v[3],v[4]),competition:v=>competitionPage(v),session:(v,k)=>sessionPage(v[0],k),weekly:(v,k)=>weeklyReport(v,k)};
+  const renders={ingest:v=>captureIngestPage.render(v),capture:v=>sourcePages.render('capture',v),shots:v=>sourcePages.render('shots',v),videos:v=>sourcePages.render('videos',v),replays:v=>sourcePages.render('replays',v),review:(v,k)=>reviewPage.render(k,v),playerarchive:v=>playerPages.archivePage(v[0],v[1]),reports:v=>research.reports(v[0]),report:v=>research.report(v[1]),hero:(v,k)=>heroDetail(v[0],v[1],v[2],v[3],v[4],k),featured:v=>focusPage(v[0],v[1]),playercompare:v=>playerCompare.render(v[0]),playerdetail:(v,k)=>playerPages.soloPage(v[0],k,v[3],v[1],v[2]),herocompare:v=>heroCompare.render(v[0]),teamheroes:v=>heroUsagePage.render(v[0]),lanemetrics:v=>laneMetricsPage.render(v[0]),comboperf:v=>comboCardsPage.render(v[0]),teams:(v,k)=>teamsPage(v[0],k),team:(v,k)=>teamsPage(v[0],k,v[1],v[2],v[3],v[4]),ownership:v=>ownership(v[0]),coach:v=>coachBoard.render(v[0],v[1]),heroes:v=>heroes(v[0]),economy:v=>economy(v[0]),setup:v=>setup(...v),pending:v=>pending(v[0],v[1],v[2]),plan:v=>plan(v[0],v[1],v[2],v[3],v[4]),competition:v=>competitionPage(v),session:(v,k)=>sessionPage(v[0],k),weekly:(v,k)=>weeklyReport(v,k)};
   async function api(path, options={}) {
     const r=await fetch(API_BASE + '/api/'+path,{cache:'no-store',...options});
     if(!r.ok){
@@ -3396,7 +3221,6 @@ if(captureIngestPage.change(event))return;
       if (clear) clear.hidden = !event.target.value;
     }
     if(event.target.matches('[data-team-search],[data-team-sort],[data-team-tag-filter]')) syncTeamList(event.target.closest('[data-tm-board]'));
-    if(event.target.matches('[data-ttn-search]')) syncTeamTraining(event.target.closest('.ttn-layout'));
   }
   function copyPlainText(text, button) {
     const label = button.textContent;
@@ -3647,15 +3471,6 @@ if(captureIngestPage.change(event))return;
       const root = bulkClear.closest('[data-tm-board]');
       root?.querySelectorAll('[data-bulk-check]:checked').forEach((c) => { c.checked = false; });
       updateBulkBar(root);
-      return true;
-    }
-    const ttSelect = event.target.closest('[data-tt-select]');
-    if (ttSelect) {
-      const root = ttSelect.closest('.ttn-layout') || document;
-      root.querySelectorAll('[data-tt-select]').forEach((button) => button.classList.toggle('is-active', button === ttSelect));
-      root.querySelectorAll('[data-tt-panel]').forEach((panel) => {
-        panel.hidden = panel.dataset.ttPanel !== ttSelect.dataset.ttSelect;
-      });
       return true;
     }
     const reportImage = event.target.closest('[data-sx-report-image]');
@@ -4144,19 +3959,9 @@ if(captureIngestPage.change(event))return;
       dialogBackdrop.close();
       return true;
     }
-    const compareToggle = event.target.closest('[data-team-compare-toggle]');
-    if (compareToggle) {
-      const root = compareToggle.closest('[data-tm-board]');
-      if (root) setTeamCompare(root, root.dataset.teamCompare !== '1');
-      return true;
-    }
     const teamSelect = event.target.closest('[data-team-select]');
     if (teamSelect) {
       const root = teamSelect.closest('[data-tm-board]');
-      if (root && root.dataset.teamCompare === '1') {
-        toggleTeamPick(root, teamSelect.dataset.teamSelect);
-        return true;
-      }
       selectTeam(root, teamSelect.dataset.teamSelect);
       /* 单列版式下档案在索引下面：换人后滚到档案顶部，别让教练自己找。 */
       if (root && window.matchMedia('(max-width: 1040px)').matches) {
@@ -4243,13 +4048,6 @@ if(captureIngestPage.change(event))return;
       clearTeamSearch(search);
       return;
     }
-    if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
-      const board = event.target.closest?.('[data-tm-board]');
-      if (board?.dataset.teamCompare === '1') {
-        setTeamCompare(board, false);
-        return;
-      }
-    }
     /* 焦点在索引上时用 ↑/↓ 换对手，不用 Tab 一路按过去。 */
     const row = event.target.closest?.('[data-team-row]');
     if (row && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -4263,8 +4061,7 @@ if(captureIngestPage.change(event))return;
             : event.key === 'ArrowDown' ? Math.min(items.length - 1, index + 1)
               : Math.max(0, index - 1);
         items[next].focus();
-        const board = row.closest('[data-tm-board]');
-        if (board?.dataset.teamCompare !== '1') selectTeam(board, items[next].dataset.teamSelect);
+        selectTeam(row.closest('[data-tm-board]'), items[next].dataset.teamSelect);
       }
       return;
     }
@@ -4276,5 +4073,5 @@ if(captureIngestPage.change(event))return;
     event.preventDefault();
     box.focus();
   });
-  return {has:name=>Object.hasOwn(endpoints,name)||['ingest','shots','videos','replays','review'].includes(name),load:(name,key,signal,fresh)=>name==='ingest'?captureIngestPage.load(name,key,signal,fresh):name==='capture'?sourcePages.load(name,key,signal):'review'===name?reviewPage.load(name,key,signal):['shots','videos','replays'].includes(name)?sourcePages.load(name,key,signal):Promise.all((name==='report'?[...endpoints[name],'v3/research/reports/'+encodeURIComponent(key)]:name==='hero'?[...endpoints[name],'studio/camp-partners?hero='+encodeURIComponent(key),'matches','v3/facts/lane_matchup','v3/hero-detail/'+encodeURIComponent(key)]:name==='playerdetail'?[...endpoints[name],'v3/player-detail?player='+encodeURIComponent(key)]:name==='session'?['studio/workspace/sessions/'+encodeURIComponent(key)]:name==='competition'?['studio/workspace/competitions/'+encodeURIComponent(key),'v3/players-board']:name==='team'?[...endpoints[name],'studio/camp-compare?team='+encodeURIComponent(key),'v3/team-bp','v3/team-deep?team='+encodeURIComponent(key),'v3/team-behavior']:endpoints[name]).map(p=>name==='team'&&String(p).startsWith('v3/team-deep')?api(p,{signal}).catch(()=>null):api(p==='matches'||p==='tempo'||p==='v3/identity'?p+currentQuery():p,{signal}))).then(async data=>{if(name!=='weekly')return data;const metrics=await api('studio/workspace/metrics/week?start='+encodeURIComponent(key||''),{signal});const extra=await weeklyLoadExtra(key,signal);return [...data,metrics,...extra];}),render:(name,data,key)=>renders[name](data,key),submit,click,change,afterRender:()=>{applyFocusFilters();loadTeamTagFilters();loadFreshness();updatePairs();updateAnchorNav();const tmJumpButtons=[...document.querySelectorAll('.tm-jump [data-tm-jump]')];if(tmJumpButtons.length){const tmBasicButton=tmJumpButtons.find(b=>b.dataset.tmJump==='tm-basic');const tmGroups=[{button:tmBasicButton,target:document.getElementById('tm-score')},...tmJumpButtons.filter(b=>b.dataset.tmJump!=='tm-basic').map(b=>({button:b,target:document.getElementById(b.dataset.tmJump)}))].filter(g=>g.button&&g.target);if(tmGroups.length){if(window.__tmJumpScroll)window.removeEventListener('scroll',window.__tmJumpScroll);window.__tmJumpScroll=()=>{let active=tmGroups[0];for(const group of tmGroups){if(group.target.getBoundingClientRect().top<=180)active=group;}if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-4)active=tmGroups[tmGroups.length-1];tmJumpButtons.forEach(b=>b.setAttribute('aria-current',String(b===active.button)));};window.addEventListener('scroll',window.__tmJumpScroll,{passive:true});window.__tmJumpScroll();}}const teamRoot=document.querySelector('[data-tm-directory]');if(teamRoot){syncTeamList(teamRoot);linkTeamGames(teamRoot);}const tpSecs=[...document.querySelectorAll('.tp-page .tp-sec')];if(tpSecs.length){if(window.__tmJumpScroll)window.removeEventListener('scroll',window.__tmJumpScroll);const tpButtons=[...document.querySelectorAll('.tp-jump [data-tm-jump], .tp-bottom-nav [data-tm-jump]')];if(tpButtons.length&&'IntersectionObserver'in window){window.__tpSecObserver?.disconnect();const observer=new IntersectionObserver((entries)=>{const visible=entries.filter((e)=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio)[0];if(!visible)return;tpButtons.forEach((b)=>b.setAttribute('aria-current',String(b.dataset.tmJump===visible.target.id)));},{rootMargin:'-90px 0px -55% 0px',threshold:[0,.15,.5,.8]});tpSecs.forEach((sec)=>observer.observe(sec));window.__tpSecObserver=observer;}}captureIngestPage.afterRender();sourcePages.afterRender();reviewPage.afterRender();bindSxDialogs();const setupRoot=document.querySelector('[data-sx-anchor="teams"]');if(setupRoot)syncSetupTeams(setupRoot);const ownRoot=document.querySelector('[data-sx-scope="ownership"]');if(ownRoot)syncOwnershipGroups(ownRoot);const pendingRoot=document.querySelector('[data-sx-scope="pending"]');if(pendingRoot)syncPendingQueue(pendingRoot)}};
+  return {has:name=>Object.hasOwn(endpoints,name)||['ingest','shots','videos','replays','review'].includes(name),load:(name,key,signal,fresh)=>name==='ingest'?captureIngestPage.load(name,key,signal,fresh):name==='capture'?sourcePages.load(name,key,signal):'review'===name?reviewPage.load(name,key,signal):['shots','videos','replays'].includes(name)?sourcePages.load(name,key,signal):Promise.all((name==='report'?[...endpoints[name],'v3/research/reports/'+encodeURIComponent(key)]:name==='hero'?[...endpoints[name],'studio/camp-partners?hero='+encodeURIComponent(key),'matches','v3/facts/lane_matchup','v3/hero-detail/'+encodeURIComponent(key)]:name==='playerdetail'?[...endpoints[name],'v3/player-detail?player='+encodeURIComponent(key)]:name==='session'?['studio/workspace/sessions/'+encodeURIComponent(key)]:name==='competition'?['studio/workspace/competitions/'+encodeURIComponent(key),'v3/players-board']:name==='team'?[...endpoints[name],'studio/camp-compare?team='+encodeURIComponent(key),'v3/team-bp','v3/team-deep?team='+encodeURIComponent(key),'v3/team-behavior']:endpoints[name]).map(p=>name==='team'&&String(p).startsWith('v3/team-deep')?api(p,{signal}).catch(()=>null):api(p==='matches'||p==='tempo'||p==='v3/identity'?p+currentQuery():p,{signal}))).then(async data=>{if(name!=='weekly')return data;const metrics=await api('studio/workspace/metrics/week?start='+encodeURIComponent(key||''),{signal});const extra=await weeklyLoadExtra(key,signal);return [...data,metrics,...extra];}),render:(name,data,key)=>renders[name](data,key),submit,click,change,afterRender:()=>{if(window.__tmJumpScroll){window.removeEventListener('scroll',window.__tmJumpScroll);window.__tmJumpScroll=null;}window.__tpSecObserver?.disconnect();window.__tpSecObserver=null;applyFocusFilters();loadTeamTagFilters();loadFreshness();updatePairs();updateAnchorNav();const tmJumpButtons=[...document.querySelectorAll('.tm-jump [data-tm-jump]')];if(tmJumpButtons.length){const tmBasicButton=tmJumpButtons.find(b=>b.dataset.tmJump==='tm-basic');const tmGroups=[{button:tmBasicButton,target:document.getElementById('tm-score')},...tmJumpButtons.filter(b=>b.dataset.tmJump!=='tm-basic').map(b=>({button:b,target:document.getElementById(b.dataset.tmJump)}))].filter(g=>g.button&&g.target);if(tmGroups.length){if(window.__tmJumpScroll)window.removeEventListener('scroll',window.__tmJumpScroll);window.__tmJumpScroll=()=>{let active=tmGroups[0];for(const group of tmGroups){if(group.target.getBoundingClientRect().top<=180)active=group;}if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-4)active=tmGroups[tmGroups.length-1];tmJumpButtons.forEach(b=>b.setAttribute('aria-current',String(b===active.button)));};window.addEventListener('scroll',window.__tmJumpScroll,{passive:true});window.__tmJumpScroll();}}const teamRoot=document.querySelector('[data-tm-directory]');if(teamRoot){syncTeamList(teamRoot);linkTeamGames(teamRoot);}const tpSecs=[...document.querySelectorAll('.tp-page .tp-sec')];if(tpSecs.length){if(window.__tmJumpScroll)window.removeEventListener('scroll',window.__tmJumpScroll);const tpButtons=[...document.querySelectorAll('.tp-jump [data-tm-jump], .tp-bottom-nav [data-tm-jump]')];if(tpButtons.length&&'IntersectionObserver'in window){window.__tpSecObserver?.disconnect();const observer=new IntersectionObserver((entries)=>{const visible=entries.filter((e)=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio)[0];if(!visible)return;tpButtons.forEach((b)=>b.setAttribute('aria-current',String(b.dataset.tmJump===visible.target.id)));},{rootMargin:'-90px 0px -55% 0px',threshold:[0,.15,.5,.8]});tpSecs.forEach((sec)=>observer.observe(sec));window.__tpSecObserver=observer;}}captureIngestPage.afterRender();sourcePages.afterRender();reviewPage.afterRender();bindSxDialogs();const setupRoot=document.querySelector('[data-sx-anchor="teams"]');if(setupRoot)syncSetupTeams(setupRoot);const ownRoot=document.querySelector('[data-sx-scope="ownership"]');if(ownRoot)syncOwnershipGroups(ownRoot);const pendingRoot=document.querySelector('[data-sx-scope="pending"]');if(pendingRoot)syncPendingQueue(pendingRoot)}};
 }

@@ -1005,6 +1005,8 @@ export function createPlayers(h) {
     soloKeysBound = true;
     document.addEventListener('keydown', (event) => {
       if (!st.pd || !st.pd.roster || !st.pd.name) return;
+      /* 对手页没有换选手下拉，方向键也不该偷偷跳到本队某人。 */
+      if ((st.pd.detail && st.pd.detail.identity && st.pd.detail.identity.side) === 'enemy') return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const el = event.target;
       if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;

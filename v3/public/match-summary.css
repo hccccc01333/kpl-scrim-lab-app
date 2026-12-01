@@ -314,3 +314,155 @@
   .md-page .ms-lane-row { grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr); }
   .md-page .ms-lane-more { font-size: 10px; }
 }
+
+/* 第二轮：比分 → 结论 → 双方阵容 → 五路对位。保留原字段与展开节点。
+   旧全局文件锁定的属性在组件边界接管，其余全部引用公共变量。 */
+#app #content .md-page {
+  background: var(--bg) !important;
+  font-family: var(--font);
+  padding-block: var(--sp-5) var(--sp-7) !important;
+}
+#app #content .md-page .md-crumb { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 8px 12px !important; margin-block: 0 !important; padding-block: 0 !important; min-block-size: 40px !important; }
+#app #content .md-page .md-crumb-actions { display: flex !important; flex-wrap: wrap; gap: 8px !important; margin-inline-start: auto !important; }
+#app #content .md-page .md-tabs {
+  gap: 8px !important;
+  padding: 6px !important;
+  margin-block: 0 !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r-md) !important;
+  background: var(--paper) !important;
+  box-shadow: var(--shadow-card) !important;
+}
+#app #content .md-page .md-tabs .md-tab {
+  min-block-size: 40px !important;
+  padding: 8px 16px !important;
+  border: 0 !important;
+  border-radius: var(--r-sm) !important;
+  font: 600 var(--fs-body)/1.4 var(--font) !important;
+}
+#app #content .md-page .md-tabs :is(.is-active, [aria-current], [aria-selected="true"]) {
+  color: var(--accent) !important;
+  background: var(--soft) !important;
+}
+#app #content .md-page .ms-summary#match-verdict {
+  container: match-summary / inline-size;
+  padding: var(--sp-5) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r-lg) !important;
+  background: var(--paper) !important;
+  box-shadow: var(--shadow-card) !important;
+}
+#app #content .md-page .ms-top {
+  margin: 0 0 16px !important;
+  padding: 0 !important;
+  gap: 12px !important;
+}
+#app #content .md-page .ms-mode { color: var(--muted) !important; font-size: var(--fs-1) !important; }
+#app #content .md-page .ms-board {
+  grid-template-columns: minmax(0, 1fr) 140px minmax(0, 1fr) !important;
+  gap: 20px !important;
+  padding: 16px 0 !important;
+  border-block: 1px solid var(--line) !important;
+}
+#app #content .md-page .ms-team { gap: 12px !important; min-inline-size: 0; }
+#app #content .md-page .ms-team-text { min-inline-size: 0; gap: 8px !important; }
+#app #content .md-page .ms-team-text b {
+  max-inline-size: none !important;
+  font-size: 1.25rem !important;
+  font-weight: 700 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+#app #content .md-page .ms-team.own .ms-team-text b { color: var(--brand-blue) !important; }
+#app #content .md-page .ms-team.foe .ms-team-text b { color: var(--brand-red) !important; }
+#app #content .md-page .ms-crest { inline-size: 44px !important; block-size: 44px !important; border-radius: var(--r-md) !important; font-size: 18px !important; }
+#app #content .md-page .ms-team.own .ms-crest { background: var(--brand-blue-soft); color: var(--brand-blue); border-color: var(--brand-blue-line); }
+#app #content .md-page .ms-team.foe .ms-crest { background: var(--brand-red-soft); color: var(--brand-red); border-color: #efbdc4; }
+#app #content .md-page .ms-score { gap: 12px !important; font-size: 2.25rem !important; font-weight: 700; }
+#app #content .md-page .ms-score .own { color: var(--brand-blue) !important; }
+#app #content .md-page .ms-score .foe { color: var(--brand-red) !important; }
+#app #content .md-page .ms-board-mid { gap: 8px; padding-inline: 0 !important; }
+#app #content .md-page .ms-board-mid small { color: var(--muted); font-size: .75rem !important; white-space: normal !important; text-align: center; }
+#app #content .md-page .ms-claim {
+  margin-block: 20px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+#app #content .md-page .ms-claim h1 { margin: 0 !important; font: 700 1.25rem/1.5 var(--font) !important; color: var(--text) !important; }
+#app #content .md-page .ms-claim p { margin-block-start: 8px !important; font: 400 var(--fs-1)/1.7 var(--font) !important; color: var(--muted) !important; }
+#app #content .md-page .ms-claim::before,
+#app #content .md-page .ms-claim::after,
+#app #content .md-page .ms-claim h1::before,
+#app #content .md-page .ms-claim h1::after { content: none !important; }
+#app #content .md-page .ms-draft { border: 1px solid var(--line); border-radius: var(--r-md); }
+#app #content .md-page .ms-draft-row {
+  grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr) !important;
+  gap: 12px !important;
+  min-block-size: 48px !important;
+  padding: 6px 12px !important;
+}
+#app #content .md-page .ms-hero { inline-size: 36px !important; block-size: 36px !important; border-radius: var(--r-sm) !important; }
+#app #content .md-page .ms-heroes { gap: 6px !important; }
+#app #content .md-page .ms-draft-label { min-inline-size: 0 !important; padding: 4px 8px !important; font-size: .75rem !important; letter-spacing: 0 !important; }
+#app #content .md-page .ms-draft-row.is-econ b { font-size: 1.25rem !important; }
+#app #content .md-page .ms-lanes { margin-block-start: 24px !important; }
+#app #content .md-page .ms-lanes-head { font-size: var(--fs-1) !important; letter-spacing: 0 !important; padding-block: 0 12px !important; }
+#app #content .md-page .ms-lane-row { grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr) !important; }
+#app #content .md-page .ms-lane-side { min-block-size: 86px; padding: 12px !important; gap: 12px !important; }
+#app #content .md-page .ms-lane-face { inline-size: 36px !important; block-size: 36px !important; border-radius: var(--r-sm) !important; }
+#app #content .md-page .ms-lane-who b { font-size: var(--fs-body) !important; font-weight: 650 !important; }
+#app #content .md-page .ms-lane-who :is(small, em) { font-size: .75rem !important; line-height: 1.5 !important; color: var(--muted) !important; }
+#app #content .md-page .ms-lane-stat b { font-size: 1.0625rem !important; }
+#app #content .md-page .ms-lane-items { gap: 4px !important; }
+#app #content .md-page .ms-lane-items :is(img, i) { inline-size: 24px !important; block-size: 24px !important; }
+#app #content .md-page .ms-lane-more { min-block-size: 36px !important; padding-inline: 8px !important; font-size: .75rem !important; color: var(--accent) !important; }
+#app #content .md-page .ms-lane-mid b { font-size: var(--fs-1) !important; }
+#app #content .md-page .ms-lane-detail { padding: 16px !important; }
+#app #content .md-page .ms-pulse-card { margin-block-start: 24px !important; padding: 24px !important; border-radius: var(--r-md); }
+#app #content .md-page .md-total-label { color: var(--muted); font-size: var(--fs-1); letter-spacing: 0; }
+
+@container match-summary (max-width: 900px) {
+  #app #content .md-page .ms-lane-side { grid-template-columns: minmax(0, 1fr) !important; }
+  #app #content .md-page .ms-lane-side.foe .ms-lane-core { order: 0; }
+  #app #content .md-page .ms-lane-items { justify-content: flex-start !important; flex-wrap: wrap; }
+  #app #content .md-page .ms-lane-side.foe .ms-lane-items { justify-content: flex-end !important; }
+}
+@container match-summary (max-width: 600px) {
+  #app #content .md-page .ms-board { grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr) !important; gap: 8px !important; }
+  #app #content .md-page .ms-team { flex-direction: column !important; align-items: flex-start; gap: 8px !important; }
+  #app #content .md-page .ms-team.foe { align-items: flex-end; }
+  #app #content .md-page .ms-team-text b { font-size: var(--fs-body) !important; }
+  #app #content .md-page .ms-score { font-size: 1.875rem !important; gap: 8px !important; }
+  #app #content .md-page .ms-claim { padding: 0 !important; }
+  #app #content .md-page .ms-claim h1 { font-size: 1.0625rem !important; }
+  #app #content .md-page .ms-draft-row { grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr) !important; gap: 4px !important; padding-inline: 6px !important; }
+  #app #content .md-page .ms-heroes { gap: 3px !important; flex-wrap: wrap; justify-content: center !important; }
+  #app #content .md-page .ms-hero { inline-size: 24px !important; block-size: 24px !important; }
+  #app #content .md-page .ms-res { flex-wrap: wrap; justify-content: center !important; gap: 8px !important; }
+  #app #content .md-page .ms-lanes-head { display: none !important; }
+  #app #content .md-page .ms-lane-row { grid-template-columns: minmax(0, 1fr) !important; }
+  #app #content .md-page .ms-lane-side { grid-template-columns: minmax(0, 1fr) auto !important; }
+  #app #content .md-page .ms-lane-mid { padding: 8px 12px !important; }
+  #app #content .md-page .ms-lane-more { min-block-size: 40px !important; }
+}
+@media (max-width: 620px) {
+  #app #content .md-page .ms-summary#match-verdict { padding: 16px !important; }
+  #app #content .md-page .md-tabs { gap: 4px !important; }
+  #app #content .md-page .md-tabs .md-tab { padding-inline: 8px !important; }
+}
+
+#app #content .md-page { gap: 20px !important; }
+#app #content .md-page .md-crumb > .tagrow { flex: 0 1 auto !important; inline-size: auto !important; min-inline-size: 0 !important; margin: 0 !important; }
+#app #content .md-page .md-crumb-actions { inline-size: auto !important; }
+#app #content .md-page .md-crumb-meta { display: flex !important; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font-size: var(--fs-1); }
+#app #content .md-page .ms-summary-body { padding: 0 !important; }
+#app #content .md-page .ms-claim h1 { padding: 0 !important; background: none !important; }
+#app #content .md-page .ms-draft-row { background: var(--paper) !important; }
+#app #content .md-page .ms-badge.is-win { background: var(--paper-2) !important; color: var(--text) !important; }
+@media (max-width: 620px) {
+  #app #content .md-page .md-crumb-meta { flex: 1 1 190px; justify-content: flex-end; font-size: .75rem; }
+  #app #content .md-page .md-crumb > .tagrow { flex: 1 1 100px !important; }
+  #app #content .md-page .md-crumb-actions { margin-inline-start: 0 !important; }
+}

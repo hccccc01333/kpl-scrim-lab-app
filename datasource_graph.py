@@ -18,6 +18,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from opponent_identity import resolve_names
+
 TABLE_LABELS = {
     'competitions': '赛事',
     'teams': '战队主数据',
@@ -80,7 +82,7 @@ def _short(value, size=40):
 def build(db_path, competition_id='', scope_keys=None):
     """返回赛事范围内的图谱数据。competition_id 为空时取第一场赛事。"""
     path = Path(db_path)
-    connection = sqlite3.connect(f'file:{path.as_posix()}?mode=ro&immutable=1', uri=True)
+    connection = sqlite3.connect(f'file:{path.as_posix()}?mode=ro', uri=True)
     connection.row_factory = sqlite3.Row
     now = time.time()
     issues = []
@@ -136,6 +138,7 @@ def build(db_path, competition_id='', scope_keys=None):
     players = rows_by_table.get('players', [])
     clusters = rows_by_table.get('team_clusters', [])
     records = rows_by_table.get('match_records', [])
+    active_records = [r for r in records if not str(r.get('excluded_at') or '').strip()]
     series = rows_by_table.get('training_series', [])
     series_games = rows_by_table.get('training_series_games', [])
     schedules = rows_by_table.get('schedules', [])
@@ -145,6 +148,10 @@ def build(db_path, competition_id='', scope_keys=None):
     aliases = rows_by_table.get('team_aliases', [])
     histories = rows_by_table.get('player_team_history', [])
     logs = rows_by_table.get('change_log', [])
+    meta_by_key = {str(m.get('match_key')): _loads(m.get('body'), {}) for m in metas}
+    team_by_id = {str(t.get('id')): t for t in teams}
+    resolution = resolve_names(path)
+    resolved_aliases = resolution.get('aliases') or {}
 
     # 本队选手档案在 data/profiles.json，不在 SQLite 里：这是「本队」页真正的数据源。
     profile_path = Path(db_path).parent / 'profiles.json'
@@ -203,16 +210,23 @@ def build(db_path, competition_id='', scope_keys=None):
     scoped_series_ids = {str(s.get('id')) for s in scoped_series}
     scoped_series_keys = {str(g.get('match_key')) for g in series_games
                           if str(g.get('series_id') or '') in scoped_series_ids}
-    direct_keys = {str(r.get('match_key')) for r in records
+    direct_keys = {str(r.get('match_key')) for r in active_records
                    if str(r.get('competition_id') or '') == cid}
     passed_keys = {str(k) for k in (scope_keys or []) if k}
     scoped_match_keys = set(declared_matches) | scoped_series_keys | direct_keys | passed_keys
-    scoped_matches = [r for r in records if str(r.get('match_key')) in scoped_match_keys]
+    scoped_matches = [r for r in active_records if str(r.get('match_key')) in scoped_match_keys]
     scoped_schedules = [s for s in schedules if str(s.get('competition_id') or '') == cid]
     scoped_schedule_ids = {str(s.get('id')) for s in scoped_schedules}
     scoped_links = [l for l in session_links if str(l.get('schedule_id') or '') in scoped_schedule_ids]
     scoped_meta = [m for m in metas if str(m.get('match_key')) in scoped_match_keys]
     scoped_rosters = [r for r in rosters if str(r.get('match_key')) in scoped_match_keys]
+    ledger_only = [r for r in scoped_matches
+                   if not (path.parent / 'matches' / f"{r.get('match_key')}.json").is_file()]
+    if ledger_only:
+        issue('warn', 'match_without_bundle', '有对局台账但没有可分析的数据包',
+              f'{len(ledger_only)} 条记录只在赛事/采集台账里，没有 matches/<key>.json；'
+              '单局分析和选手统计使用不到这些记录。',
+              len(ledger_only), [r.get('match_key') for r in ledger_only])
 
     # 战队：本队 + 声明的 + 赛事对手 + 范围内对局/系列赛引用的
     referenced_team_ids = set(declared_teams)
@@ -287,24 +301,82 @@ def build(db_path, competition_id='', scope_keys=None):
                        'camp_user_id': str(member.get('camp_user_id') or '')},
         })
 
-    # 名字 → 战队 ID（含别名），用于文本对手的改名/未同步检测
+    # 名字 → 战队 ID（含别名），用于文本对手的改名/未同步检测。
+    # 聚类别名、旧 ID 与合并链以 opponent_identity 的全站解析为准。
     name_map = {}
     for team in teams:
         tid = str(team.get('id'))
         for name in [team.get('name'), team.get('short_name')] + _loads(team.get('aliases')):
             if name and str(name).strip():
                 name_map.setdefault(str(name).strip(), tid)
+    known_names = set(name_map) | set(resolved_aliases)
+    record_by_key = {str(r.get('match_key')): r for r in active_records}
+    series_by_id = {str(s.get('id')): s for s in series}
 
     def current_name(value):
-        """文本队名 → 当前主数据里的正式名；返回 (显示名, 是否为旧名)。"""
+        """文本队名 / 旧 ID → 当前正式名；返回 (显示名, 是否为旧名)。"""
         key = str(value or '').strip()
+        resolved = resolved_aliases.get(key)
+        if resolved:
+            return str(resolved), str(resolved) != key
         tid = name_map.get(key)
         if not tid:
             return key, False
-        row = next((t for t in teams if str(t.get('id')) == tid), None)
+        row = team_by_id.get(tid)
         if row and str(row.get('name') or '').strip() != key:
             return str(row.get('name')).strip(), True
         return key, False
+
+    def team_name(team_id):
+        key = str(team_id or '').strip()
+        row = team_by_id.get(key)
+        if row and str(row.get('name') or '').strip():
+            return str(row.get('name')).strip()
+        return str(resolved_aliases.get(key) or '').strip()
+
+    def match_opponent(record, allow_series=True):
+        key = str(record.get('match_key') or '')
+        meta = meta_by_key.get(key) or {}
+        explicit_id = str(meta.get('opponentTeamId') or record.get('enemy_team_id') or '').strip()
+        raw = str(meta.get('opponent') or record.get('opponent') or record.get('session') or '').strip()
+        if explicit_id:
+            name = team_name(explicit_id)
+            if name:
+                return {'name': name, 'raw': raw, 'old': bool(raw and raw != name), 'source': 'id'}
+        name, old = current_name(raw)
+        if name:
+            return {'name': name, 'raw': raw, 'old': old, 'source': 'text'}
+        series = series_by_id.get(str(record.get('series_id') or '')) if allow_series else None
+        if series:
+            inferred = series_opponent(series)
+            if inferred['name']:
+                return {'name': inferred['name'], 'raw': inferred['raw'], 'old': inferred['old'], 'source': 'series'}
+        return {'name': '', 'raw': raw, 'old': False, 'source': ''}
+
+    def series_opponent(item):
+        raw = str(item.get('opponent') or '').strip()
+        if raw:
+            name, old = current_name(raw)
+            return {'name': name, 'raw': raw, 'old': old, 'inferred': False, 'source': 'text'}
+        team_id = str(item.get('opponent_team_id') or '').strip()
+        if team_id:
+            name = team_name(team_id)
+            if name:
+                return {'name': name, 'raw': '', 'old': False, 'inferred': False, 'source': 'id'}
+        counts = {}
+        keys = [str(g.get('match_key')) for g in series_games
+                if str(g.get('series_id') or '') == str(item.get('id') or '')]
+        for key in keys:
+            record = record_by_key.get(key)
+            if not record:
+                continue
+            name = match_opponent(record, allow_series=False)['name']
+            if name:
+                counts[name] = counts.get(name, 0) + 1
+        if counts:
+            name = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[0][0]
+            return {'name': name, 'raw': '', 'old': False, 'inferred': True, 'source': 'games'}
+        return {'name': '', 'raw': '', 'old': False, 'inferred': False, 'source': ''}
 
     alias_map = {}
     for item in aliases:
@@ -408,16 +480,15 @@ def build(db_path, competition_id='', scope_keys=None):
     # 文本对手：能按名字/别名解析就是通的；走别名才是「改名没同步」
     text_names = []
     for item in scoped_matches:
-        meta = next((m for m in scoped_meta if str(m.get('match_key')) == str(item.get('match_key'))), None)
-        name = str((meta or {}).get('opponent') or item.get('opponent') or '').strip()
+        name = match_opponent(item)['raw']
         if name:
             text_names.append(name)
     for item in scoped_series:
         name = str(item.get('opponent') or '').strip()
         if name:
             text_names.append(name)
-    unresolved = [n for n in text_names if n not in name_map]
-    via_alias = [n for n in text_names if n in name_map and not any(
+    unresolved = [n for n in text_names if n not in known_names]
+    via_alias = [n for n in text_names if n in known_names and not any(
         str(t.get('name')) == n for t in teams)]
     edge('text', 'matches', 'teams', '文本对手 → 战队',
          ok=not unresolved, weak=True, empty=not text_names,
@@ -456,6 +527,8 @@ def build(db_path, competition_id='', scope_keys=None):
 
     merged_cluster = []
     cluster_items = []
+    referenced_cluster_ids = {str(r.get('enemy_cluster_id') or '') for r in scoped_matches
+                              if str(r.get('enemy_cluster_id') or '')}
     for item in clusters:
         key = str(item.get('key'))
         if key in archived_team_ids:
@@ -463,11 +536,21 @@ def build(db_path, competition_id='', scope_keys=None):
         body = _loads(item.get('body'), {})
         into = str(body.get('mergedInto') or '')
         state = 'merged' if into else 'active'
+        label = str(body.get('name') or ('已合并源聚类' if into else '')
+                    or team_name(key) or '未命名聚类')
+        badges = []
+        if into:
+            badges.append('已合并')
+        elif key not in team_ids:
+            badges.append('未建档')
+        if key not in referenced_cluster_ids and key not in team_ids:
+            badges.append('当前赛事无对局')
+        detail = f'合并到 {team_name(into) or into}' if into else ('仅聚类，未建主数据' if key not in team_ids else '')
+        cluster_items.append({'id': key, 'label': label, 'status': state, 'detail': detail,
+                              'badges': badges,
+                              'fields': {'id': key, 'name': str(body.get('name') or ''),
+                                         'mergedInto': into, 'targetName': team_name(into)}})
         if key not in team_ids:
-            cluster_items.append({'id': key, 'label': str(body.get('name') or key),
-                                  'status': state, 'detail': f'合并到 {into}' if into else '仅聚类，未建主数据',
-                                  'badges': ['已合并' if into else '未建档'],
-                                   'fields': {'id': key, 'name': str(body.get('name') or ''), 'mergedInto': into}})
             if into and into not in team_ids:
                 merged_cluster.append((key, into))
             elif into:
@@ -476,9 +559,6 @@ def build(db_path, competition_id='', scope_keys=None):
                 issue('info', 'cluster_only', '聚类没有对应战队主数据',
                       '这类对手是营地阵容聚类出来的，还没在战队池里建档；不是断链，但按 ID 找不到它。',
                       1, [key])
-        else:
-            cluster_items.append({'id': key, 'label': str(body.get('name') or key),
-                                  'status': state, 'detail': '', 'badges': [], 'fields': {'id': key, 'name': str(body.get('name') or ''), 'mergedInto': into}})
     if merged_cluster:
         issue('error', 'broken_ref', '合并目标战队不存在',
               f'{len(merged_cluster)} 个聚类的 mergedInto 指向空战队，合并链是断的。',
@@ -561,6 +641,8 @@ def build(db_path, competition_id='', scope_keys=None):
             badges.append('草稿')
         if key in declared_matches:
             badges.append('关键局')
+        if not (path.parent / 'matches' / f'{key}.json').is_file():
+            badges.append('仅采集台账')
         return badges
 
     team_items = [{'id': str(t.get('id')), 'label': str(t.get('name') or '未命名战队'),
@@ -575,6 +657,36 @@ def build(db_path, competition_id='', scope_keys=None):
         team_items.append({'id': 'settings:' + own_name, 'label': own_name,
                            'status': 'active', 'detail': '本队资料已填，战队主数据里没有',
                            'badges': ['本队', '未落库']})
+
+    def match_item(record):
+        key = str(record.get('match_key'))
+        opponent = match_opponent(record)
+        return {'id': key, 'label': opponent['name'] or '对手未标注',
+                'status': str(record.get('status') or ''),
+                'detail': str(record.get('date') or ''), 'badges': match_badges(record),
+                'fields': {'id': key, 'match_key': key, 'series_id': str(record.get('series_id') or ''),
+                           'competition_id': str(record.get('competition_id') or ''),
+                           'schedule_id': str(record.get('schedule_id') or ''),
+                           'own_team_id': str(record.get('own_team_id') or ''),
+                           'enemy_team_id': str(record.get('enemy_team_id') or ''),
+                           'enemy_cluster_id': str(record.get('enemy_cluster_id') or ''),
+                           'opponent': opponent['name'], 'opponent_raw': opponent['raw']}}
+
+    def series_item(item):
+        opponent = series_opponent(item)
+        badges = ['当前赛事']
+        if opponent['inferred']:
+            badges.append('按局内对手推定')
+        elif opponent['old']:
+            badges.append('旧名')
+        return {'id': str(item.get('id')), 'label': opponent['name'] or '未命名系列赛',
+                'status': str(item.get('status') or ''),
+                'detail': f"{len([g for g in series_games if str(g.get('series_id')) == str(item.get('id'))])} 局",
+                'badges': badges,
+                'fields': {'id': str(item.get('id')), 'opponent': opponent['name'],
+                           'opponent_raw': opponent['raw'], 'opponent_team_id': str(item.get('opponent_team_id') or ''),
+                           'competition_id': str(item.get('competition_id') or ''),
+                           'schedule_id': str(item.get('schedule_id') or '')}}
 
     pools = [
         {
@@ -593,24 +705,13 @@ def build(db_path, competition_id='', scope_keys=None):
             'key': 'matches', 'label': '对局池', 'table': 'match_records',
             'total': len(records), 'scoped': len(scoped_matches),
             'note': '直连赛事 + 系列赛关系表 + 赛事窗口归集 + 手动挂载的并集。',
-            'items': [{'id': str(r.get('match_key')),
-                       'label': current_name(_short(next((m.get('opponent') for m in scoped_meta
-                                             if str(m.get('match_key')) == str(r.get('match_key'))), '')
-                                       or r.get('session') or '对手未标注'))[0],
-                       'status': str(r.get('status') or ''),
-                       'detail': str(r.get('date') or ''), 'badges': match_badges(r), 'fields': {'id': str(r.get('match_key')), 'match_key': str(r.get('match_key')), 'series_id': str(r.get('series_id') or ''), 'competition_id': str(r.get('competition_id') or ''), 'schedule_id': str(r.get('schedule_id') or ''), 'own_team_id': str(r.get('own_team_id') or ''), 'enemy_team_id': str(r.get('enemy_team_id') or ''), 'enemy_cluster_id': str(r.get('enemy_cluster_id') or ''), 'opponent': _short(next((m.get('opponent') for m in scoped_meta if str(m.get('match_key')) == str(r.get('match_key'))), ''))}}
-                      for r in scoped_matches],
+            'items': [match_item(r) for r in scoped_matches],
         },
         {
             'key': 'series', 'label': '系列赛池', 'table': 'training_series',
             'total': len(series), 'scoped': len(scoped_series),
             'note': '赛事归属主要靠这张表；断掉的话赛事下面的局就散了。',
-            'items': [{'id': str(s.get('id')),
-                       'label': current_name(s.get('opponent'))[0] or '未命名系列赛',
-                       'status': str(s.get('status') or ''),
-                       'detail': f"{len([g for g in series_games if str(g.get('series_id')) == str(s.get('id'))])} 局",
-                       'badges': ['当前赛事'] + (['旧名'] if current_name(s.get('opponent'))[1] else []), 'fields': {'id': str(s.get('id')), 'opponent': str(s.get('opponent') or ''), 'opponent_team_id': str(s.get('opponent_team_id') or ''), 'competition_id': str(s.get('competition_id') or ''), 'schedule_id': str(s.get('schedule_id') or '')}}
-                      for s in scoped_series],
+            'items': [series_item(s) for s in scoped_series],
         },
         {
             'key': 'clusters', 'label': '对手聚类池', 'table': 'team_clusters',
@@ -723,19 +824,22 @@ def build(db_path, competition_id='', scope_keys=None):
                 if from_table == pool['table']:
                     for value in cell_values(fields.get(from_col)):
                         targets = matching_rows(to_table, to_col, value)
-                        if targets:
-                            links.append({'direction': 'out', 'cardinality': card, 'kind': kind,
-                                          'label': label, 'value': value,
-                                          'via': f'{table_label(from_table)}.{from_col} → {table_label(to_table)}.{to_col}',
-                                          'peers': targets[:12], 'total': len(targets)})
+                        # 字段填了值就必须出线：没有对端要报 broken，不能悄悄消失。
+                        links.append({'direction': 'out', 'cardinality': card, 'kind': kind,
+                                      'label': label, 'value': value,
+                                      'state': 'linked' if targets else 'broken',
+                                      'targetTable': to_table,
+                                      'via': f'{table_label(from_table)}.{from_col} → {table_label(to_table)}.{to_col}',
+                                      'peers': targets[:12], 'total': len(targets)})
                 if to_table == pool['table']:
                     for value in cell_values(fields.get(to_col)):
                         sources = matching_rows(from_table, from_col, value)
-                        if sources:
-                            links.append({'direction': 'in', 'cardinality': card, 'kind': kind,
-                                          'label': label, 'value': value,
-                                          'via': f'{table_label(from_table)}.{from_col} → {table_label(to_table)}.{to_col}',
-                                          'peers': sources[:12], 'total': len(sources)})
+                        links.append({'direction': 'in', 'cardinality': card, 'kind': kind,
+                                      'label': label, 'value': value,
+                                      'state': 'linked' if sources else 'broken',
+                                      'targetTable': from_table,
+                                      'via': f'{table_label(from_table)}.{from_col} → {table_label(to_table)}.{to_col}',
+                                      'peers': sources[:12], 'total': len(sources)})
             entity_links.append({
                 'pool': pool['key'], 'poolLabel': pool['label'],
                 'id': item['id'], 'label': item['label'], 'links': links,

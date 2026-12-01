@@ -200,23 +200,6 @@
 }
 .tb-rail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 22px 20px 14px; }
 .tb-rail-head-actions { display: flex; align-items: center; gap: 6px; flex: none; }
-.tb-compare-btn {
-  padding: 4px 11px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--paper);
-  color: var(--muted);
-  font-family: var(--font);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.45;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease), color var(--duration) var(--ease);
-}
-.tb-compare-btn:hover { border-color: var(--accent); color: var(--accent-ink); }
-.tb-compare-btn[aria-pressed="true"] { border-color: transparent; background: var(--accent); color: var(--accent-text); }
-.tb-compare-btn[aria-pressed="true"]:hover { background: var(--accent-hover); color: var(--accent-text); }
 .tb-rail-title { display: grid; gap: 4px; min-inline-size: 0; }
 .tb-rail-title h2 { font-size: 17px; font-weight: 750; line-height: 1.3; letter-spacing: -.012em; }
 .tb-rail-title small { color: var(--quiet); font-size: 13px; line-height: 1.5; }
@@ -727,48 +710,6 @@
 .tb-game-hit { position: absolute; inset: 0; border-radius: 6px; }
 .tb-game-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* ── 3b. 对比模式：右栏一分为二，两个档案同一套顺序 ─────────────
-   赛前要同时看 A、B 时用。没有另做一张对比表——直接并排两份档案，
-   读数、五人、最近交手各自成列，读法不变；窄屏自动叠成一列。 */
-.tb-detail.is-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 22px; }
-.tb-detail.is-compare .tb-dossier {
-  padding: 18px 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--paper);
-  gap: 16px;
-}
-.tb-detail.is-compare .tb-dhead { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
-.tb-detail.is-compare .tb-crest { inline-size: 46px; block-size: 46px; border-radius: 13px; font-size: 18px; }
-.tb-detail.is-compare .tb-id-top h2 { font-size: 21px; }
-.tb-detail.is-compare .tb-dhead-side { grid-column: 1 / -1; justify-items: stretch; grid-auto-flow: column; align-items: center; }
-.tb-detail.is-compare .tb-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.tb-detail.is-compare .tb-fig { padding: 14px 14px 16px; }
-.tb-detail.is-compare .tb-fig:nth-child(3) { padding-inline-start: 0; border-inline-start: 0; border-block-start: 1px solid var(--line); }
-.tb-detail.is-compare .tb-fig:nth-child(4) { border-block-start: 1px solid var(--line); }
-.tb-detail.is-compare .tb-fig strong { font-size: clamp(1.5rem, 1.55vw, 1.95rem); }
-.tb-detail.is-compare .tb-read { padding: 12px 14px; font-size: 13.5px; line-height: 1.68; }
-.tb-detail.is-compare .tb-cols { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-.tb-detail.is-compare .tb-cols .tb-col + .tb-col { padding-block-start: 16px; border-block-start: 1px solid var(--line); }
-.tb-compare-hint {
-  display: grid;
-  align-content: center;
-  justify-items: start;
-  gap: 6px;
-  min-block-size: 220px;
-  padding: 28px 26px;
-  border: 1px dashed var(--line);
-  border-radius: 16px;
-  color: var(--quiet);
-}
-.tb-compare-hint b { color: var(--muted); font-size: 16px; font-weight: 700; }
-.tb-compare-hint small { font-size: 13px; line-height: 1.65; text-wrap: pretty; }
-.tb-compare-hint[hidden] { display: none; }
-.tb-detail.is-compare[data-picks="0"] .tb-compare-hint { grid-column: 1 / -1; }
-@media (max-width: 900px) {
-  .tb-detail.is-compare { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-}
-
 /* ── 4. 维护区：合并（默认收起，放在目录之后） ────────────────── */
 .tb-maint {
   border: 1px solid var(--line);
@@ -993,9 +934,6 @@ button.tb-cta { border: 0; cursor: pointer; font-family: var(--font); }
   .tb-dialog-body { padding: 18px 16px 14px; gap: 14px; }
   .tb-dialog-foot { flex-direction: column-reverse; }
   .tb-dialog-foot .tb-ghost, .tb-dialog-foot .tb-cta { inline-size: 100%; justify-content: center; }
-  .tb-detail.is-compare .tb-dhead-side { grid-auto-flow: row; justify-items: stretch; }
-  .tb-detail.is-compare .tb-actions { justify-content: stretch; }
-  .tb-detail.is-compare .tb-cta { flex: 1 1 auto; justify-content: center; }
 }
 
 /* ── 6. 浅色青白版页头（浅色主题）──────────────────────────────

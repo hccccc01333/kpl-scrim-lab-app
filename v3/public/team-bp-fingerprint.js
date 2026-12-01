@@ -6,13 +6,13 @@ const FRONT_TYPES = new Set(['坦边', '坦野', '保护辅', '开团辅']);
 const PHASES = ['ban1', 'pick1', 'ban2', 'pick2'];
 const TARGET_LABELS = {
   hero: '已亮英雄', laneType: '同路同型', lane: '同路针对', archetype: '同类型针对',
-  core: '核心位针对', front: '前排型针对', other: '其他', unknown: '首轮未知',
+  core: '核心位针对', front: '前排型针对', other: '其他', unknown: '一抢未知',
 };
 
 export const RESPONSE_PHASES = {
-  'r1-p1': { label: '第一轮', source: '我方 R1 Ban', response: '对方 P1 首抢', next: '对方 P1 阵容' },
-  'p1-r2': { label: '第二轮', source: '对方 P1 已亮', response: '我方 R2 Ban 针对', next: '对方 P2 补位' },
-  'r2-p2': { label: '第二轮', source: '我方 R2 Ban', response: '对方 P2 补位', next: 'P2 选择' },
+  'r1-p1': { label: '一ban→一抢', source: '我方一ban', response: '对手一抢', next: '对手一抢阵容' },
+  'p1-r2': { label: '一抢→二ban', source: '对手一抢已亮', response: '我方二ban', next: '对手二抢' },
+  'r2-p2': { label: '二ban→二抢', source: '我方二ban', response: '对手二抢', next: '二抢选人' },
 };
 
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
@@ -114,35 +114,75 @@ function structureOf(games) {
   };
 }
 
+/* 18 手逐手统计。同一手在不同局可能由我方也可能由对方执行（蓝红方会换），
+   所以按绝对手序聚合，并把该手的阵营分布单独记下来，不假装手序等于阵营。 */
+function handsOf(games) {
+  const slots = Array.from({ length: 18 }, () => []);
+  for (const game of games) {
+    for (const event of eventsOf(game)) {
+      const hand = Number(event.order) || 0;
+      if (hand >= 1 && hand <= 18) slots[hand - 1].push({ event, game });
+    }
+  }
+  return slots.map((entries, index) => {
+    const first = entries[0];
+    const sides = {};
+    for (const entry of entries) {
+      const side = entry.event.side || 'unknown';
+      sides[side] = (sides[side] || 0) + 1;
+    }
+    const fallbackAction = index < 4 || (index >= 10 && index < 14) ? 'ban' : 'pick';
+    return {
+      hand: index + 1,
+      action: first?.event.action || fallbackAction,
+      phase: first ? phaseOf(first.event, first.game) : '',
+      n: entries.length,
+      sides,
+      heroes: eventRows(entries, 'hero', entries.length),
+      lanes: eventRows(entries, 'lane', entries.length),
+      archetypes: eventRows(entries, 'archetype', entries.length),
+    };
+  });
+}
+
 function summarize(games) {
   const entries = games.map((game) => ({ game, rounds: roundsOf(game) }));
-  const withGame = (entry, phase, side, index = 0) => {
-    const event = entry.rounds[phase]?.[side]?.[index];
-    return event ? { event, game: entry.game } : null;
-  };
-  const first = entries.map((entry) => withGame(entry, 'pick1', 'enemy', 0)).filter(Boolean);
-  const firstBans = entries.map((entry) => withGame(entry, 'ban1', 'enemy', 0)).filter(Boolean);
-  const ownFirstBans = entries.map((entry) => withGame(entry, 'ban1', 'own', 0)).filter(Boolean);
-  const ownBan2 = entries.flatMap((entry) => entry.rounds.ban2.own.map((event) => ({ event, game: entry.game })));
-  const enemyBan2 = entries.flatMap((entry) => entry.rounds.ban2.enemy.map((event) => ({ event, game: entry.game })));
-  const enemyP2 = entries.flatMap((entry) => entry.rounds.pick2.enemy.map((event) => ({ event, game: entry.game })));
+  /* 每个阶段、每一方都取全部手：18 手 BP 里一ban 4 手、一抢 6 手、
+     二ban 4 手、二抢 4 手。只取第 1 手会把结论缩水成 7 手，不能代表整轮。 */
+  const rows = (phase, side) => entries.flatMap((entry) =>
+    entry.rounds[phase][side].map((event) => ({ event, game: entry.game })));
+  const firstBans = rows('ban1', 'enemy');
+  const ownFirstBans = rows('ban1', 'own');
+  const first = rows('pick1', 'enemy');
+  const ownFirst = rows('pick1', 'own');
+  const ownBan2 = rows('ban2', 'own');
+  const enemyBan2 = rows('ban2', 'enemy');
+  const enemyP2 = rows('pick2', 'enemy');
+  const ownP2 = rows('pick2', 'own');
   const targetRows = ownBan2.map((entry) => ({
     ...entry,
     kind: targetKind(entry.event, roundsOf(entry.game).pick1.enemy),
   }));
   return {
     n: games.length,
+    firstBanLanes: eventRows(firstBans, 'lane'),
+    firstBanHeroes: eventRows(firstBans, 'hero'),
+    ownFirstBanLanes: eventRows(ownFirstBans, 'lane'),
+    ownFirstBanHeroes: eventRows(ownFirstBans, 'hero'),
     firstPickLanes: eventRows(first, 'lane'),
     firstPickHeroes: eventRows(first, 'hero'),
     firstPickTypes: eventRows(first, 'archetype'),
-    firstBanLanes: eventRows(firstBans, 'lane'),
-    ownFirstBanLanes: eventRows(ownFirstBans, 'lane'),
+    ownFirstPickLanes: eventRows(ownFirst, 'lane'),
+    ownFirstPickHeroes: eventRows(ownFirst, 'hero'),
     ownBan2Lanes: eventRows(ownBan2, 'lane'),
     enemyBan2Lanes: eventRows(enemyBan2, 'lane'),
     targetKinds: countRows(targetRows, (entry) => entry.kind, targetRows.length)
       .map((row) => ({ ...row, label: TARGET_LABELS[row.key] || row.key })),
     secondPickLanes: eventRows(enemyP2, 'lane'),
     secondPickHeroes: eventRows(enemyP2, 'hero'),
+    ownSecondPickLanes: eventRows(ownP2, 'lane'),
+    ownSecondPickHeroes: eventRows(ownP2, 'hero'),
+    hands: handsOf(games),
     structure: structureOf(games),
   };
 }
@@ -154,6 +194,7 @@ export function buildFingerprint(games) {
   const unknown = known.filter((game) => resultOf(game) === null);
   return {
     known, win, loss, unknown,
+    full: known.filter((game) => eventsOf(game).length >= 18).length,
     winData: summarize(win), lossData: summarize(loss),
     assumed: known.filter((game) => game.draft?.orderAssumed).length,
     parallel: known.filter((game) => eventsOf(game).some((event) => event.action === 'ban' && event.parallel)).length,
@@ -164,19 +205,32 @@ export function buildFingerprint(games) {
 export function matchesCondition(game, condition) {
   if (!condition) return true;
   const rounds = roundsOf(game);
-  const first = rounds.pick1.enemy[0];
-  const second = rounds.pick2.enemy[0];
+  const any = (events, field) => events.some((event) => event[field] === condition.value);
+  const first = rounds.pick1.enemy;
+  const second = rounds.pick2.enemy;
   const ownBan2 = rounds.ban2.own;
   switch (condition.type) {
-    case 'firstPickLane': return first?.lane === condition.value;
-    case 'firstPickHero': return first?.hero === condition.value;
-    case 'firstPickType': return first?.archetype === condition.value;
-    case 'firstBanLane': return rounds.ban1.enemy[0]?.lane === condition.value;
-    case 'ownFirstBanLane': return rounds.ban1.own[0]?.lane === condition.value;
-    case 'ownBan2Lane': return rounds.ban2.own.some((ban) => ban.lane === condition.value);
-    case 'targetKind': return ownBan2.some((ban) => targetKind(ban, rounds.pick1.enemy) === condition.value);
-    case 'secondPickLane': return second?.lane === condition.value;
-    case 'secondPickHero': return second?.hero === condition.value;
+    case 'firstPickLane': return any(first, 'lane');
+    case 'firstPickHero': return any(first, 'hero');
+    case 'firstPickType': return any(first, 'archetype');
+    case 'firstBanLane': return any(rounds.ban1.enemy, 'lane');
+    case 'firstBanHero': return any(rounds.ban1.enemy, 'hero');
+    case 'ownFirstBanLane': return any(rounds.ban1.own, 'lane');
+    case 'ownFirstBanHero': return any(rounds.ban1.own, 'hero');
+    case 'ownFirstPickLane': return any(rounds.pick1.own, 'lane');
+    case 'ownFirstPickHero': return any(rounds.pick1.own, 'hero');
+    case 'ownBan2Lane': return ownBan2.some((ban) => ban.lane === condition.value);
+    case 'enemyBan2Lane': return any(rounds.ban2.enemy, 'lane');
+    case 'targetKind': return ownBan2.some((ban) => targetKind(ban, first) === condition.value);
+    case 'secondPickLane': return any(second, 'lane');
+    case 'secondPickHero': return any(second, 'hero');
+    case 'ownSecondPickLane': return any(rounds.pick2.own, 'lane');
+    case 'ownSecondPickHero': return any(rounds.pick2.own, 'hero');
+    case 'hand': {
+      const [hand, field, value] = String(condition.value || '').split('|');
+      const event = eventsOf(game).find((item) => Number(item.order) === Number(hand));
+      return event ? String(event[field]) === value : false;
+    }
     case 'core': return game.sides?.enemy?.lineup?.cores === condition.value;
     case 'noFront': return game.sides?.enemy?.lineup?.front === 0;
     default: return true;
@@ -227,6 +281,7 @@ export function buildConditional(games, phase = 'p1-r2') {
     const rounds = roundsOf(game);
     const result = resultOf(game);
     if (phase === 'r1-p1') {
+      /* 我方两手 ban 各自作来源；对方一抢第一手是紧接反应，整轮一抢是结果。 */
       const first = rounds.pick1.enemy[0];
       for (const ban of rounds.ban1.own) {
         const row = rows.get(ban.hero) || sourceRow(ban.hero, ban, game);

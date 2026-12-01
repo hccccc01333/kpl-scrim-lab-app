@@ -5,58 +5,63 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <meta name="description" content="本机运行的 KPL 赛训数据平台，采集、分析与复盘使用同一份可靠数据。">
-  <meta name="theme-color" content="#173f40">
+  <meta name="theme-color" content="#245dce">
   <link rel="icon" href="static/media/mark.svg" type="image/svg+xml">
   <title>赛训数据 · 工作台</title>
-  <link rel="stylesheet" href="static/interface.css?v=20261128ui5">
-  <link rel="stylesheet" href="static/metrics-observe.css?v=20261124mo4">
-  <link rel="stylesheet" href="static/rules-center.css?v=20261124effsel">
-  <link rel="stylesheet" href="static/official-entry.css?v=20261123a">
+  <link rel="stylesheet" href="static/interface.css?v=20261129identity1">
+  <template data-route-styles="metrics-observe"><link rel="stylesheet" href="static/metrics-observe.css?v=20261129metrics2"></template>
+  <link rel="stylesheet" href="static/lane-metrics.css?v=20261129metrics2">
+  <template data-route-styles="rules"><link rel="stylesheet" href="static/rules-center.css?v=20261128gold2"></template>
+  <template data-route-styles="official-entry"><link rel="stylesheet" href="static/official-entry.css?v=20261123a"></template>
   <link rel="stylesheet" href="static/ui-icons.css?v=20261122a">
   <link rel="stylesheet" href="static/training-desk.css?v=20261128ui6">
   <!-- 唯一视觉层：必须在 training-desk.css 之后，覆盖其残留配色 -->
-  <link rel="stylesheet" href="static/platinum-ds.css?v=20261126about4">
-  <link rel="stylesheet" href="static/onboarding.css?v=20261126chip">
+  <link rel="stylesheet" href="static/platinum-ds.css?v=20261128frame5">
+  <link rel="stylesheet" href="static/onboarding.css?v=20261128frame5">
   <!-- 训练赛档案库：对局档案的紧凑记录列表，排在视觉层之后 -->
-  <link rel="stylesheet" href="static/archive-ledger.css?v=20261122a">
+  <template data-route-styles="matches featured"><link rel="stylesheet" href="static/archive-ledger.css?v=20261122a"></template>
   <!-- 重点关注：教练人工标记的局与原因汇总，排在视觉层之后 -->
-  <link rel="stylesheet" href="static/focus-matches.css?v=20261123a">
+  <template data-route-styles="featured overview"><link rel="stylesheet" href="static/focus-matches.css?v=20261123a"></template>
   <!-- 赛事页（白金精修版式）：卡片/规格表/归档面板，排在视觉层之后 -->
-  <link rel="stylesheet" href="static/competitions.css?v=20261126mono2">
+  <link rel="stylesheet" href="static/competitions.css?v=20261128frame8">
   <!-- 采集页 v2：独立整页版式，排在视觉层之后，只作用于 #content 的 capv-* 组件 -->
-  <link rel="stylesheet" href="static/capture-v2.css?v=20261122a">
+  <template data-route-styles="ingest capture shots videos replays"><link rel="stylesheet" href="static/capture-v2.css?v=20261122a"></template>
   <link rel="stylesheet" href="static/coach-polish.css?v=20261126coach2">
   <!-- 选手详情页：筛选框贴近标签 + 窄卡徽章换行，排在通用控件层之后 -->
-  <link rel="stylesheet" href="static/player-detail-fixes.css?v=20261123a">
+  <template data-route-styles="player playerdetail"><link rel="stylesheet" href="static/player-detail-fixes.css?v=20261123a"></template>
   <!-- 数据源展示：赛事 → 战队池/选手池的后端图谱，排在视觉层之后 -->
-  <link rel="stylesheet" href="static/datasource.css?v=20261124ds10">
-  <link rel="stylesheet" href="static/source-health.css?v=20261124sh1">
+  <template data-route-styles="sources"><link rel="stylesheet" href="static/datasource.css?v=20261129ds2"></template>
+  <template data-route-styles="source-health"><link rel="stylesheet" href="static/source-health.css?v=20261124sh1"></template>
   <!-- 匹配与编组：匹配页（选手ID / 对手 / 阵营），排在视觉层之后 -->
-  <link rel="stylesheet" href="static/matching.css?v=20261127bulkconfirm1">
+  <template data-route-styles="matching series-builder"><link rel="stylesheet" href="static/matching.css?v=20261128rulealign4"></template>
   <!-- 英雄新增三页：本队英雄详情 / 分路英雄指标 / 英雄组合表现 -->
-  <link rel="stylesheet" href="static/team-hero-insight.css?v=20261124a">
+  <template data-route-styles="teamheroes"><link rel="stylesheet" href="static/team-hero-insight.css?v=20261124a"></template>
   <!-- UI 放大与图标化底座：最后加载，统一按钮/字体/间距/图标尺寸与交互反馈 -->
   <link rel="stylesheet" href="static/uplift.css?v=20261125a">
   <!-- PPT 级版面精修：框层级、行对齐、视觉盒文字居中，最后加载 -->
   <link rel="stylesheet" href="static/ppt-layout.css?v=20261125p1">
   <!-- 线条感：同类小方块等宽、状态徽章定宽、数字等宽对齐 -->
-  <link rel="stylesheet" href="static/line-rhythm.css?v=20261128ui6">
+  <link rel="stylesheet" href="static/line-rhythm.css?v=20261128opp1">
   <!-- 选手详情页最终视觉层：黑白杂志感，只作用于 data-pl-page="solo" -->
-  <link rel="stylesheet" href="static/player-detail-refined.css?v=20261126pdwhite1">
-  <!-- 单场总览三层排版：必须最后加载（未分层），盖住 uplift 的按钮 !important -->
-  <link rel="stylesheet" href="static/biggame-overview.css?v=20261126ov1">
+  <template data-route-styles="player playerdetail"><link rel="stylesheet" href="static/player-detail-refined.css?v=20261126pdwhite1"></template>
+  <!-- 单场总览三层排版 + 大场报告目录/BP 折叠箭头对齐：最后加载（未分层），盖住 uplift 的按钮 !important -->
+  <template data-route-styles="biggame"><link rel="stylesheet" href="static/biggame-overview.css?v=20261128align1"></template>
   <!-- 快照中心：最后加载，盖住 uplift 的按钮尺寸 !important -->
-  <link rel="stylesheet" href="static/snapshot-center.css?v=20261126sc1">
+  <template data-route-styles="snapshot-center"><link rel="stylesheet" href="static/snapshot-center.css?v=20261126sc1"></template>
   <!-- 周报横向艺术版：最后加载、不进 layer，盖住前面所有视觉层。 -->
-  <link rel="stylesheet" href="static/weekly-refined.css?v=20261128weeklyart7">
-  <!-- 统一页头：最后加载、不进 layer，盖住各页历史标题字号/竖线装饰。 -->
-  <link rel="stylesheet" href="static/page-header.css?v=20261128hdr1">
+  <template data-route-styles="weekly"><link rel="stylesheet" href="static/weekly-refined.css?v=20261128weeklyart7"></template>
+  <!-- 版面契约：唯一页框 + 统一页头 + 标题阶梯，最后加载、不进 layer。 -->
+  <link rel="stylesheet" href="static/page-header.css?v=20261128frame8">
   <!-- 全站 UI 系统：统一字体节奏、控件、表格、空态、滚动与配置页局部结构。 -->
-  <link rel="stylesheet" href="static/ui-system.css?v=20261128ui5">
+  <link rel="stylesheet" href="static/ui-tokens.css?v=20261128system2">
+  <link rel="stylesheet" href="static/ui-system.css?v=20261128seriesrow4">
+  <!-- 蓝红白视觉规范：品牌变量、字体、控件与表面统一在此，业务版式由原页面维护。 -->
+  <link rel="stylesheet" href="static/visual-system.css?v=20261128blue1">
+  <template data-route-styles="overview"><link rel="stylesheet" href="static/overview-design.css?v=20261129home1"></template>
   <script src="static/theme-init.js"></script>
   <!-- 与 app.js 里的 importOnce 同版本：冷启动直达采集/对局页签时并行预取模块。 -->
-  <link rel="modulepreload" href="static/features.js?v=20261128ui5">
-  <script type="module" src="static/app.js?v=20261128ui5"></script>
+  <link rel="modulepreload" href="static/features.js?v=20261130fixes1">
+  <script type="module" src="static/app.js?v=20261129audit1"></script>
 </head>
 <body>
   <a class="skip" href="#content">跳至主要内容</a>

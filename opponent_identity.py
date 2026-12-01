@@ -64,7 +64,7 @@ def _stat(path):
 
 def _signature(db_path, camp_dir=None):
     db = Path(db_path)
-    key = (_stat(db), _stat(str(db) + '-wal'), _stat(str(db) + '-journal'))
+    key = (str(db.resolve()), _stat(db), _stat(str(db) + '-wal'), _stat(str(db) + '-journal'))
     if camp_dir is None:
         return key
     try:
@@ -72,7 +72,7 @@ def _signature(db_path, camp_dir=None):
         camp = (len(files), max((_stat(path)[0] for path in files), default=0))
     except OSError:
         camp = (0, 0)
-    return key + (camp,)
+    return key + (str(Path(camp_dir).resolve()), camp)
 
 
 def _cached(name, key, builder):
@@ -100,12 +100,13 @@ def generation():
     return _GENERATION
 
 
-def _canonical(team_id, overrides):
-    """跟随 mergedInto 链，返回最终目标战队 id；环路用 seen 截断。"""
+def _canonical(team_id, overrides, old_ids=None):
+    """跟随 mergedInto / team_aliases 链，返回最终目标战队 id；环路用 seen 截断。"""
     current, seen = str(team_id or ''), set()
+    old_ids = old_ids or {}
     while current and current not in seen:
         seen.add(current)
-        target = (overrides.get(current) or {}).get('mergedInto')
+        target = (overrides.get(current) or {}).get('mergedInto') or old_ids.get(current)
         if not target or str(target) == current:
             break
         current = str(target)
@@ -144,6 +145,13 @@ def merge_alias(existing, old_name, current_name=''):
     return aliases
 
 
+def drop_alias(existing, old_name, current_name=''):
+    """改名时移除旧名，避免旧别名抢占将来新建的同名战队。"""
+    old = clean(old_name)
+    return [item for item in _alias_list(existing)
+            if item != old and item != clean(current_name)]
+
+
 def _workspace_aliases(db_path):
     """teams.aliases（战队分析表单）与 team_aliases（旧 id 映射）。"""
     by_id, old_ids = {}, {}
@@ -179,34 +187,40 @@ def resolve_names(db_path):
         overrides = team_clusters.load_overrides(db_path)
         workspace = team_clusters.load_workspace_teams(db_path)
         ws_aliases, old_ids = _workspace_aliases(db_path)
-        ids = set(overrides) | set(workspace) | set(ws_aliases) | set(old_ids.values())
-        canonical = {key: _canonical(key, overrides) for key in ids}
+        ids = sorted(set(overrides) | set(workspace) | set(ws_aliases) | set(old_ids) | set(old_ids.values()))
+        canonical = {key: _canonical(key, overrides, old_ids) for key in ids}
         names = {}
         for key in ids:
             name = _real_name(canonical[key], overrides, workspace)
             if name:
                 names[key] = name
         aliases = {}
+        text_owners = {}
         for key, name in names.items():
-            # 按 id 过滤也要认得新名字（match_facts 用 opponentId 当筛选值）
-            aliases.setdefault(str(key), name)
+            # ID 映射保持确定；文本别名单独统计冲突，避免 setdefault 随哈希顺序漂移。
+            aliases[str(key)] = name
+            aliases[str(canonical[key])] = name
             for source in (key, canonical[key]):
-                aliases.setdefault(str(source), name)
-                for old in _alias_list((overrides.get(source) or {}).get('aliases')):
-                    aliases.setdefault(old, name)
-                for old in ws_aliases.get(source, []):
-                    aliases.setdefault(old, name)
-                old_override = clean((overrides.get(source) or {}).get('name'))
-                old_workspace = clean((workspace.get(source) or {}).get('name'))
-                for old in (old_override, old_workspace):
+                old_names = _alias_list((overrides.get(source) or {}).get('aliases'))
+                old_names += ws_aliases.get(source, [])
+                old_names += [clean((overrides.get(source) or {}).get('name')),
+                              clean((workspace.get(source) or {}).get('name'))]
+                for old in old_names:
                     if old and not team_clusters.is_placeholder(old) and old != name:
-                        aliases.setdefault(old, name)
-        # 被合并掉的源战队的旧 id 也要能查到目标队
-        for old_id, team_id in old_ids.items():
+                        text_owners.setdefault(old, set()).add(name)
+        for old_id, team_id in sorted(old_ids.items()):
             target = canonical.get(team_id, team_id)
             name = names.get(target)
             if name:
-                aliases.setdefault(str(old_id), name)
+                aliases[str(old_id)] = name
+        name_owner = {str(team.get('name') or '').strip(): key
+                      for key, team in sorted(workspace.items()) if team.get('name')}
+        for alias, owners in sorted(text_owners.items()):
+            owner = name_owner.get(alias)
+            if owner and names.get(owner):
+                aliases[alias] = names[owner]
+            elif len(owners) == 1:
+                aliases[alias] = next(iter(owners))
         return {'names': names, 'aliases': aliases, 'canonical': canonical}
 
     return _cached('names', _signature(db_path), build)

@@ -141,43 +141,6 @@ export function createComboPoolPage(h = {}) {
     paintFilterGrid(); paintFilterChips(); paintLists();
     announce('已清空头像筛选');
   }
-  /* 批量导入：按分隔符拆成英雄名，用别名容错，去重后最多选 MAX_SELECT 个。
-     返回 {added, skipped, unknown, overflow}，调用方据此播报。 */
-  function addHeroNames(raw) {
-    const known = heroNames();
-    const byName = new Map(known.map((name) => [name.toLowerCase(), name]));
-    const parts = String(raw || '').split(/[\s,，、;；/|]+/).map(text).filter(Boolean);
-    const result = { added: [], skipped: [], unknown: [], overflow: false };
-    for (const part of parts) {
-      const hit = byName.get(part.toLowerCase());
-      if (!hit) { result.unknown.push(part); continue; }
-      if (ui.selected.includes(hit)) { result.skipped.push(hit); continue; }
-      if (ui.selected.length >= MAX_SELECT) { result.overflow = true; break; }
-      ui.selected.push(hit);
-      result.added.push(hit);
-    }
-    paintGrid();
-    paintSelected();
-    return result;
-  }
-  /* 按当前分路批量选：把该分路英雄依次加入，直到选满 MAX_SELECT。 */
-  function addLaneHeroes() {
-    if (ui.lane === '全部') {
-      setNotice('请先选一个具体分路，再点「选本分路」。', { error: true });
-      return;
-    }
-    let added = 0;
-    for (const name of filteredHeroes()) {
-      if (ui.selected.length >= MAX_SELECT) break;
-      if (ui.selected.includes(name)) continue;
-      ui.selected.push(name);
-      added += 1;
-    }
-    paintGrid();
-    paintSelected();
-    setNotice(added ? `已加入 ${added} 个「${ui.lane}」英雄${ui.selected.length >= MAX_SELECT ? '（已达 3 个上限）' : ''}。`
-      : '当前分路没有更多可加入的英雄。');
-  }
   /* 空状态一键补充：把内置默认的该池条目加进来（跳过已存在的英雄组合）。 */
   async function addBuiltin(kind) {
     try {
@@ -384,8 +347,6 @@ export function createComboPoolPage(h = {}) {
       node.setAttribute('aria-pressed', String(on));
       node.classList.toggle('is-on', on);
     });
-    const pick = root?.querySelector('[data-cp-lane-pick]');
-    if (pick) pick.disabled = ui.lane === '全部';
   }
   function paintGrid() {
     const grid = root?.querySelector('[data-cp-grid]');
@@ -602,9 +563,6 @@ export function createComboPoolPage(h = {}) {
           <input id="${uid}-search" type="search" data-cp-search placeholder="搜索英雄名" autocomplete="off" spellcheck="false">
         </search>
         <div class="cp-lanes" role="group" aria-label="按分路筛选英雄">${laneButtons()}</div>
-        <div class="cp-lane-actions" role="group" aria-label="按当前分路批量选择">
-          <button type="button" class="control cp-lane-pick" data-cp-lane-pick disabled>${glyph('pick', { size: 18 })}选本分路</button>
-        </div>
         <div class="cp-grid-scroller" data-cp-grid-scroller>
           <div class="cp-grid cp-grid--bounded" data-cp-grid></div>
         </div>
@@ -618,17 +576,8 @@ export function createComboPoolPage(h = {}) {
        </div>
       </section>
 
-      <!-- 批量导入与命名表单不跟随滚动：sticky 区只保留已选头像和操作入口。 -->
+      <!-- 命名表单不跟随滚动：sticky 区只保留已选头像和操作入口。 -->
       <section class="section cp-compose">
-        <details class="cp-batch">
-          <summary>${glyph('export', { size: 18 })}批量导入 / 按分路选</summary>
-          <form class="cp-batch-form" data-cp-batch-form aria-label="批量加入英雄">
-            <label class="visually-hidden" for="${uid}-batch">批量粘贴英雄名</label>
-            <input id="${uid}-batch" type="text" data-cp-batch placeholder="粘贴英雄名，空格 / 逗号 / 顿号分隔"
-              autocomplete="off" spellcheck="false">
-            <button type="submit" class="control" data-cp-batch-add>${glyph('pick', { size: 18 })}加入已选</button>
-          </form>
-        </details>
         <form class="cp-form" data-cp-form aria-labelledby="${uid}-form-title">
           <p class="visually-hidden" id="${uid}-form-title">加入组合池</p>
           <div class="cp-form-row">
@@ -729,7 +678,6 @@ export function createComboPoolPage(h = {}) {
     }
     const hero = event.target.closest('[data-cp-hero]');
     if (hero) { toggleHero(text(hero.dataset.cpHero)); return; }
-    if (event.target.closest('[data-cp-lane-pick]')) { addLaneHeroes(); return; }
     if (event.target.closest('[data-cp-start-pick]')) {
       root?.querySelector('.cp-pool')?.scrollIntoView?.({ block: 'start' });
       root?.querySelector('[data-cp-search]')?.focus({ preventScroll: true });
@@ -777,19 +725,6 @@ export function createComboPoolPage(h = {}) {
   }
   function onSubmit(event) {
     const form = event.target;
-    if (form.matches?.('[data-cp-batch-form]')) {
-      event.preventDefault();
-      const field = form.querySelector('[data-cp-batch]');
-      const result = addHeroNames(field?.value);
-      if (field) field.value = '';
-      const bits = [];
-      if (result.added.length) bits.push(`已加入 ${result.added.length} 个`);
-      if (result.skipped.length) bits.push(`重复 ${result.skipped.length} 个`);
-      if (result.unknown.length) bits.push(`未识别「${result.unknown.join('、')}」`);
-      if (result.overflow) bits.push('已达 3 个上限');
-      setNotice(bits.length ? `${bits.join('，')}。` : '没有可加入的英雄名。', { error: !result.added.length });
-      return;
-    }
     if (!form.matches?.('[data-cp-form]')) return;
     event.preventDefault();
     const kind = expectedKind();

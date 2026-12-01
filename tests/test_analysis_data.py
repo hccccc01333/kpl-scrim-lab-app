@@ -229,6 +229,20 @@ class AnalysisDataTests(unittest.TestCase):
         partial = self.repo.overview({'sources': ['db', 'bundle'], 'includePartial': True})
         self.assertGreaterEqual(partial['players'], 10)
 
+    def test_tower_and_control_shares_use_full_team_denominator(self):
+        sample = bundle('E-bundle', '2026-10-07', 900, C_BLUE, C_RED)
+        for index, player in enumerate(sample['players']):
+            player['final']['towerDamage'] = 1000 * (index + 1)
+            player['final']['control'] = 10 * (index + 1)
+        (self.matches / 'e.json').write_text(json.dumps(sample, ensure_ascii=False), encoding='utf-8')
+        data = self.repo.get()
+        first = next(row for row in data['rows'] if row['matchKey'] == 'E-bundle'
+                     and row['camp'] == 'blue' and row['hero'] == C_BLUE[0])
+        self.assertAlmostEqual(first['towerShare'], 1000 / 15000 * 100, places=2)
+        self.assertAlmostEqual(first['controlShare'], 10 / 150 * 100, places=2)
+        match = next(item for item in data['matches'] if item['key'] == 'E-bundle')
+        self.assertTrue(match['teamTotals']['blue']['complete'])
+
     def test_player_metrics_use_paired_minutes(self):
         players = self.repo.player_stats({'sources': ['db', 'bundle']})
         jia = next(player for player in players if player['playerId'] == 'b1')

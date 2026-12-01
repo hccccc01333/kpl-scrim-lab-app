@@ -11,6 +11,7 @@
    三个页面共用 /api/v3/team-hero-insight 一次汇总的只读数据，各自只负责展示。 */
 
 import { glyph } from './ui-icons.js';
+import { DEFAULT_API_BASE, viewMetricsOf, catalogOf, metricPickerHtml, bindPicker } from './modules/lane-metrics.js?v=20261129metrics2';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const es = (v) => String(v == null ? '' : v)
@@ -149,7 +150,19 @@ export function createHeroUsagePage({ esc: E = es, portrait = () => '' } = {}) {
 
 /* ── ② 分路英雄指标 ─────────────────────────────────────────────────── */
 export function createLaneMetricsPage({ esc: E = es, portrait = () => '' } = {}) {
-  const state = { data: null, period: 7, lane: '', openHero: null };
+  const state = { data: null, period: 7, lane: '', openHero: null, rules: null };
+  let rulesLoading = false;
+  const ctl = makeRerender('.thd-lane-page', render);
+  async function ensureRules(force = false) {
+    if (state.rules && !force) return;
+    if (rulesLoading) return;
+    rulesLoading = true;
+    try {
+      const response = await fetch(`${DEFAULT_API_BASE}/api/v3/grade-rules`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (response.ok) state.rules = await response.json();
+    } catch { /* 规则取不到时用内置默认清单。 */ }
+    finally { rulesLoading = false; ctl.rerender(); }
+  }
   const laneData = () => state.data?.laneHeroes || {};
   const lanes = () => LANE_ORDER.filter((k) => (laneData()[k] || []).length)
     .concat(Object.keys(laneData()).filter((k) => !LANE_ORDER.includes(k) && (laneData()[k] || []).length));
@@ -169,6 +182,7 @@ export function createLaneMetricsPage({ esc: E = es, portrait = () => '' } = {})
   function render(value) {
     if (value) state.data = value;
     if (!state.data) return '<div class="page"><div class="loading">正在读取规则中心与分路指标…</div></div>';
+    if (!state.rules) ensureRules();
     const laneList = lanes();
     if (!laneList.includes(state.lane)) {
       state.lane = laneList.slice().sort((a, b) => laneScore(b) - laneScore(a)
@@ -190,7 +204,11 @@ export function createLaneMetricsPage({ esc: E = es, portrait = () => '' } = {})
       return `<button type="button" class="thd-lane-hero${state.openHero === r.hero ? ' is-on' : ''}" data-thd-lane-hero="${E(r.hero)}" aria-pressed="${state.openHero === r.hero}">
         ${portrait(r.hero, 'thd-face')}<b>${E(r.hero)}</b><span class="thd-lane-hero-meta"><small>${n0(r.byPeriod?.[String(state.period)]?.games)} 局</small><span class="thd-pass-badge">${ok} 项达标</span></span></button>`;
     }).join('');
-    const metrics = (p.metrics || []).map((m) => {
+    const viewKeys = viewMetricsOf(state.rules, state.lane);
+    /* 后端给的指标 key 与共享清单没有交集时（老数据/自定义 key）保留原清单，避免整表空白。 */
+    const backendMetrics = p.metrics || [];
+    const picked = backendMetrics.filter((m) => viewKeys.includes(m.key));
+    const metrics = (picked.length ? picked : backendMetrics).map((m) => {
       const value = m.unit === '%' ? pc(m.value)
         : isNum(m.value) ? `${n2(m.value)}${m.unit ? ` <em>${E(m.unit)}</em>` : ''}` : '—';
       const prev = m.unit === '%' ? pc(m.previous) : (isNum(m.previous) ? n2(m.previous) : '—');
@@ -201,7 +219,8 @@ export function createLaneMetricsPage({ esc: E = es, portrait = () => '' } = {})
     }).join('');
     const panel = open ? `<div class="thd-metric-panel">
       <div class="thd-metric-head"><div><span class="thd-kicker">我方${E(laneLabel(state.lane))}</span><h3>${glyph('heroes', { size: 18 })}使用英雄 ${E(open.hero)}</h3></div>
-        <span class="thd-section-count">${n0(p.games)} 次使用</span></div>
+        <div class="thd-head-actions">${metricPickerHtml({ lane: state.lane || '全部分路', displayLane: laneLabel(state.lane), selected: viewKeys,
+          defs: catalogOf(state.rules), ruleDoc: state.rules, id: 'thd-lm' })}<span class="thd-section-count">${n0(p.games)} 次使用</span></div></div>
       <div class="thd-metric-scroll"><table class="thd-metric-table"><thead><tr><th>指标</th><th>当前值</th><th>上期</th><th>环比</th><th>达标情况</th></tr></thead>
         <tbody>${metrics || '<tr><td colspan="5">这个窗口没有可计算的指标。</td></tr>'}</tbody></table></div></div>`
       : `<div class="thd-empty-state">${glyph('heroes', { size: 20 })}<b>还没有选中英雄</b><span>点上方英雄卡片展开指标</span></div>`;
@@ -217,7 +236,6 @@ export function createLaneMetricsPage({ esc: E = es, portrait = () => '' } = {})
       <p class="thd-source">指标、阈值与达标档位来自规则中心；控制时长、对位经济差等营地卡片指标缺数据时显示「—」，不用其他口径兜底。</p>
     </div>`;
   }
-  const ctl = makeRerender('.thd-lane-page', render);
   document.addEventListener('click', (event) => {
     const t = event.target;
     if (!t.closest || !t.closest('.thd-lane-page')) return;
@@ -228,6 +246,11 @@ export function createLaneMetricsPage({ esc: E = es, portrait = () => '' } = {})
     const h = t.closest('[data-thd-lane-hero]');
     if (h) { state.openHero = state.openHero === h.dataset.thdLaneHero ? '' : h.dataset.thdLaneHero; ctl.rerender(); }
   });
+  bindPicker({ root: document, apiBase: DEFAULT_API_BASE, idPrefix: 'thd-lm-',
+    getState: () => ({ doc: state.rules, lane: state.lane }),
+    onSaved: () => { ensureRules(true); ctl.rerender(); },
+    onError: () => {} });
+  document.addEventListener('grade-rules:saved', () => ensureRules(true));
   const baseRender = render;
   return { render: (v) => { const html = baseRender(v); queueMicrotask(() => ctl.bind()); return html; } };
 }

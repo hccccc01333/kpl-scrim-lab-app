@@ -67,21 +67,6 @@
   color: var(--accent-text);
   font-weight: 700;
 }
-/* 按当前分路批量选：文字按钮 + 加号，选中分路前禁用。 */
-.cp-lane-pick {
-  min-block-size: 36px;
-  padding: 0 14px;
-  border: 1px dashed var(--accent);
-  border-radius: 999px;
-  background: var(--soft);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: var(--fs-small);
-  font-weight: 700;
-  cursor: pointer;
-}
-.cp-lane-pick:hover:not([disabled]) { background: var(--accent); color: var(--accent-text); }
-.cp-lane-pick[disabled] { opacity: 0.5; cursor: not-allowed; border-style: solid; }
 /* 英雄池限高 + 内部滚动：进来不再被 133 个头像淹没。
    用 scroll-state 容器查询做「底部还有内容」的渐隐提示（渐进增强，
    不支持的浏览器仍有原生滚动条与可见边框，可正常滚动）。
@@ -232,42 +217,13 @@
   cursor: pointer;
 }
 .cp-chip-x:hover { background: var(--danger-soft); color: var(--danger); }
-/* 命名表单与批量导入独立成块，不再挤进 sticky 区，避免吸附时遮住半屏列表。 */
+/* 命名表单独立成块，不再挤进 sticky 区，避免吸附时遮住半屏列表。 */
 .cp-compose { padding: 12px 14px; }
-/* 批量导入：折叠区，默认收起，避免干扰常规两三步操作。 */
-.cp-batch {
-  margin-block: 10px 0;
-  padding: 8px 10px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-}
-.cp-batch summary {
-  color: var(--muted);
-  font-size: var(--fs-small);
-  cursor: pointer;
-}
-.cp-batch[open] summary { margin-block-end: 10px; color: var(--text); font-weight: 700; }
-.cp-batch-form { display: flex; flex-wrap: wrap; gap: 8px; }
-.cp-batch-form input {
-  flex: 1 1 260px;
-  min-block-size: var(--control-height);
-  padding: 8px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--paper);
-  color: var(--text);
-  font: inherit;
-  font-size: max(1rem, 0.875em);
-}
 .cp-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 14px;
-  margin-block-start: 14px;
-  padding-block-start: 14px;
-  border-block-start: 1px solid var(--line);
 }
 .cp-form-row { display: flex; flex-direction: column; gap: 6px; }
 .cp-form-row label,

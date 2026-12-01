@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPlayers } from '../v3/public/players-page.js';
-import { createPlayerCompare } from '../v3/public/player-compare.js';
+import { createPlayerCompare, buildHeroPoolConclusion, buildTrendConclusion } from '../v3/public/player-compare.js';
 import { render as renderMetrics } from '../v3/public/metrics-observe.js';
 
 const root = new URL('../', import.meta.url);
@@ -89,27 +89,45 @@ const compareBoard = {
   opponents: [],
 };
 const compareHtml = compare.render(compareBoard);
-assert.match(compareHtml, /class="pc-score-name a">KK<\/span><b class="pc-score" data-pc-score-a="4" data-pc-score-b="2">4:2<\/b><span class="pc-score-name b">花沋<\/span>/,
-  '结论必须使用 KK 4:2 花沋 的实际指标比分');
-assert.equal((compareHtml.match(/4:2/g) || []).length, 1, '同一比分不能在页头重复三次');
+/* 共享指标目录带方向：承伤占比 / 分均承伤按「越低越好」计分，故与旧的全按越高越好比分不同。 */
+assert.match(compareHtml, /class="pc-score" data-pc-score-a="3" data-pc-score-b="3"><span class="a">3<\/span><i aria-hidden="true">:<\/i><span class="b">3<\/span><\/b>/,
+  '结论必须使用按指标方向计算的实际比分');
+assert.equal((compareHtml.match(/data-pc-score-a=/g) || []).length, 1, '同一比分不能在页头重复三次');
 assert.doesNotMatch(compareHtml, /位置指标领先项/, '旧的重复结论文案必须移除');
 assert.match(compareHtml, /<nav class="hc-index pc-steps" aria-label="分析步骤">/, '步骤导航要使用紧凑结构');
 assert.equal((compareHtml.match(/data-pc-jump=/g) || []).length, 4, '四个分析步骤要保留');
 assert.match(compareHtml, /pc-mono player-avatar/, '对比头像必须走统一头像规则');
 assert.match(compareHtml, /蓝方 · 选手 A/, '对比左侧必须明确为蓝方');
 assert.match(compareHtml, /红方 · 选手 B/, '对比右侧必须明确为红方');
+assert.doesNotMatch(compareHtml, />KPL</, '无数据的 KPL 入口删除');
+assert.doesNotMatch(compareHtml, /data-pc-scope/, '无效阵营筛选删除');
+assert.doesNotMatch(compareHtml, /data-pc-pick=/, '冗余快速对比删除');
+assert.equal((compareHtml.match(/data-pc-conclusion=/g) || []).length, 2, '英雄池与状态走势各一条结论');
+assert.match(compareHtml, /data-pc-metric="kda"/, '自定义指标行保留稳定标记');
+const compareSource = read('v3/public/player-compare.js');
+assert.match(compareSource, /p\.side === 'enemy'[\s\S]*String\(p\.teamName \|\| ''\) === String\(state\.team \|\| ''\)/, '战队模式直接列该队选手');
 
-/* 战队/交手记录：长列表有滚动结构与可见提示，右栏按日分组并有搜索空态。 */
+const heroModel = buildHeroPoolConclusion(
+  { name: 'A', heroes: [{ hero: '盾山', games: 6 }, { hero: '张飞', games: 4 }] },
+  { name: 'B', heroes: [{ hero: '盾山', games: 5 }, { hero: '牛魔', games: 5 }] },
+);
+assert.equal(heroModel.enough, true);
+assert.equal(heroModel.both, 1);
+assert.match(heroModel.scope, /Top 6/);
+const trendModel = buildTrendConclusion(
+  { name: 'A', recent: [{ rating: 6 }, { rating: 7 }, { rating: 8 }, { rating: 9 }, { rating: 10 }, { rating: 10 }] },
+  { name: 'B', recent: [{ rating: 10 }, { rating: 9 }, { rating: 8 }, { rating: 9 }, { rating: 8 }, { rating: 7 }] },
+);
+assert.equal(trendModel.enough, true);
+assert.match(trendModel.headline, /上行/);
+
+/* 战队：长列表保留可聚焦滚动区；并排对比与滚动提示已下线。 */
 const featuresSource = read('v3/public/features.js');
 assert.match(featuresSource, /tb-list tb-list-scroll[^>]*tabindex="0"[^>]*role="region"/, '战队索引要有可聚焦滚动区');
-assert.match(featuresSource, /class="tb-scroll-note">列表可滚动/, '战队长列表不能无声裁切');
-assert.match(featuresSource, /ttn-list ttn-list-scroll[^>]*tabindex="0"/, '交手记录索引要有可聚焦滚动区');
-assert.match(featuresSource, /ttn-timeline ttn-timeline-scroll[^>]*tabindex="0"/, '交手记录时间线要有可聚焦滚动区');
-assert.match(featuresSource, /ttn-day-group/, '交手记录要按日分组');
-assert.match(featuresSource, /data-ttn-empty hidden[\s\S]*没有匹配的对手/, '搜索无结果要有明确空态');
-assert.match(featuresSource, /emptyState\.hidden = items\.length === 0 \|\| shown > 0/,
-  '空库不显示搜索空态，有库无匹配时才显示');
-assert.match(featuresSource, /class="ttn-description"/, '说明文字要有局部可读样式类');
+assert.doesNotMatch(featuresSource, /data-team-compare-toggle/, '并排对比入口必须移除');
+assert.doesNotMatch(featuresSource, /tb-scroll-note/, '列表滚动提示必须移除');
+assert.doesNotMatch(read('v3/public/feature-sections.js'), /teamtraining/, '交手记录页签必须移除');
+assert.doesNotMatch(featuresSource, /function teamTraining/, '交手记录页面渲染必须移除');
 
 /* 指标观察：分路有明确默认项，已选对象有头像，警示贴近数据源。 */
 const metricsHtml = renderMetrics();

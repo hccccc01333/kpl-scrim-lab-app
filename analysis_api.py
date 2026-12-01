@@ -29,9 +29,22 @@ class CompetitionScopedRepository(AnalysisRepository):
         return rows, warnings
 
 
+_ANALYSIS_REPOSITORIES = []
+
+
+def invalidate_all():
+    """写接口（删除对局等）后显式作废分析仓库，避免 1 秒签名窗口内读到旧快照。"""
+    for repository in list(_ANALYSIS_REPOSITORIES):
+        try:
+            repository.invalidate()
+        except Exception:  # noqa: BLE001 - 单个仓库失败不影响其他实例
+            continue
+
+
 def create_analysis_router(db_path, matches_dir, imports_dir, official_dir=None):
     repository = AnalysisRepository(Path(db_path), Path(matches_dir), Path(imports_dir),
                                     official_dir=official_dir)
+    _ANALYSIS_REPOSITORIES.append(repository)
     router = APIRouter(prefix='/api/analysis', tags=['analysis'])
 
     def filters(request: Request):

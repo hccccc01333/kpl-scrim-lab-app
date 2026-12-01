@@ -924,8 +924,17 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
   function syncSticky() {
     const sticky = state.root?.querySelector('.bps-sticky');
     if (!sticky) return;
-    const height = Math.round(sticky.getBoundingClientRect().height);
+    const height = getComputedStyle(sticky).position === 'sticky'
+      ? Math.round(sticky.getBoundingClientRect().height) : 0;
     document.documentElement.style.setProperty('--bps-sticky-h', `${height}px`);
+  }
+
+  function revealHorizontal(node, rail) {
+    if (!node || !rail || rail.scrollWidth <= rail.clientWidth) return;
+    const item = node.getBoundingClientRect();
+    const frame = rail.getBoundingClientRect();
+    if (item.left < frame.left + 4) rail.scrollLeft += item.left - frame.left - 4;
+    else if (item.right > frame.right - 4) rail.scrollLeft += item.right - frame.right + 4;
   }
 
   function bindFlowDrag() {
@@ -1079,17 +1088,19 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
     const sortedRows = [...filteredRows].sort((a, b) => {
       const value = (row) => (sortKey === 'deltaBan' ? (row.delta?.ban ?? -999)
         : sortKey === 'deltaWin' ? (row.delta?.win ?? -999) : (row[sortKey] ?? -999));
-      return (value(a) - value(b)) * sortDir;
+      const av = value(a), bv = value(b);
+      return (typeof av === 'string' ? av.localeCompare(String(bv), 'zh-CN') : av - bv) * sortDir;
     });
     const sortHead = (key, label) => `<th class="is-num" data-bps-hero-sort="${key}"
-      aria-sort="${sortKey === key ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${sortKey === key ? (sortDir > 0 ? ' ↑' : ' ↓') : ''}</th>`;
+      aria-sort="${sortKey === key ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="bps-sort-label" data-bps-sort-button="${key}" aria-label="按${esc(label)}排序">${label}${sortKey === key ? (sortDir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
     const fullTable = `<details class="bps-details">
       <summary>逐英雄明细 <small>全部 ${num(block.rows?.length || 0)} 个英雄 · 当前筛选 ${num(rows.length)} 个 · 点表头排序</small></summary>
       <div class="bps-details-body">
         <label class="bps-search" style="margin:8px 4px 6px">${icon('search')}
           <input type="search" data-bps-hero-filter placeholder="搜英雄" value="${esc(state.heroQuery || '')}" autocomplete="off"></label>
+        <div class="bps-table-wrap" tabindex="0" role="region" aria-label="逐英雄明细">
         <table class="bps-table">
-          <thead><tr><th data-bps-hero-sort="hero">英雄</th><th data-bps-hero-sort="lane">分路</th>${sortHead('pickRate', 'Pick')}${sortHead('banRate', 'Ban')}
+          <thead><tr>${sortHead('hero', '英雄')}${sortHead('lane', '分路')}${sortHead('pickRate', 'Pick')}${sortHead('banRate', 'Ban')}
             ${sortHead('winRate', '胜率')}<th>区间</th>${sortHead('deltaBan', 'Ban 环比')}${sortHead('deltaWin', '胜率环比')}</tr></thead>
           <tbody>${sortedRows.map((row) => `<tr>
             <td><span class="bps-face">${heroImg(row.hero)}<span>${esc(heroShort(row.hero))}</span></span></td>
@@ -1101,7 +1112,7 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
             <td class="is-num">${deltaChip(row.delta?.ban, {tone: 'neutral'})}</td>
             <td class="is-num">${deltaChip(row.delta?.win)}</td>
           </tr>`).join('')}</tbody>
-        </table>
+        </table></div>
       </div>
     </details>`;
     return `${section('heroes', '01', '英雄优先级', '当前版本哪些英雄值得优先考虑？',
@@ -1491,7 +1502,7 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
         ? `${picked.slice(0, 3).map((hero) => heroImg(hero)).join('')}${picked.length > 3 ? `<i>+${picked.length - 3}</i>` : ''}`
         : '<span class="bps-slot-empty" aria-hidden="true"></span>';
       return `<button type="button" class="bps-prefix-stage is-${stage.group} ${picked.length ? 'is-filled' : ''} ${stage.key === activeStage.key ? 'is-on' : ''}"
-        data-bps-prefix-stage="${stage.key}" aria-pressed="${stage.key === activeStage.key}"
+        data-bps-prefix-stage="${stage.key}" data-bps-camp="${stage.camp}" aria-pressed="${stage.key === activeStage.key}"
         aria-label="第 ${stage.hand} 手 · ${esc(stageLabel(stage))}${picked.length ? '：' + esc(picked.join('、')) : '，未指定'}"
         title="第 ${stage.hand} 手 · ${esc(stageLabel(stage))}${picked.length ? '：' + esc(picked.join('、')) : ''}">
         <span class="bps-slot-index">${String(stage.hand).padStart(2, '0')}</span>
@@ -1510,7 +1521,7 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
         <div class="bps-prefix-slots">
           <div class="bps-prefix-group">
             <span class="bps-prefix-group-label">BP 顺序 · ${esc(bpRuleLabel(state.rule))}</span>
-            <div class="bps-prefix-slot-grid">${stages.map(stageButton).join('')}</div>
+            <div class="bps-prefix-slot-grid" tabindex="0" role="region" aria-label="BP 步骤，可左右滚动查看全部手序">${stages.map(stageButton).join('')}</div>
           </div>
         </div>
         <div class="bps-prefix-picker">${heroPicker(state.counterPrefix[activeStage.key], {action: 'counterPrefix',
@@ -2374,7 +2385,10 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
     /* 解读浮层不随重绘强制关闭：其他分区异步加载完成时不应打断正在看的节点。 */
     const focus = focusToken();
     const y = window.scrollY;
-    const treeScrolls = [...state.root.querySelectorAll('.bps-tree-scroll')]
+    const disclosures = new Map([...state.root.querySelectorAll('details')].map((el) => [
+      el.id || `${el.className}:${el.querySelector('summary')?.textContent.trim()}`, el.open,
+    ]));
+    const treeScrolls = [...state.root.querySelectorAll('.bps-tree-scroll, .bps-prefix-slot-grid')]
       .map((el) => [el.scrollLeft, el.scrollTop]);
     if (state.loading && !state.data) state.root.innerHTML = skeleton();
     else if (state.error && !state.data) state.root.innerHTML = errorState();
@@ -2385,9 +2399,9 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
       const visible = state.solo ? [state.active] : SECTION_LIST.map(([key]) => key);
       state.root.innerHTML = `<div class="bps ${state.compact ? 'is-compact' : ''}">
         ${heroBand()}
+        <div class="bps-filters">${consoleBar()}</div>
         <div class="bps-sticky">
           ${jumpBar()}
-          <div class="bps-filters">${consoleBar()}</div>
         </div>
         ${pinsBar()}
         ${sampleBanner()}
@@ -2397,14 +2411,20 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
         <button type="button" class="bps-top" data-bps-top hidden aria-label="回到顶部">${glyph('arrow-up', { size: 18 })}</button>
       </div>`;
     }
+    state.root.querySelectorAll('details').forEach((el) => {
+      const key = el.id || `${el.className}:${el.querySelector('summary')?.textContent.trim()}`;
+      if (disclosures.has(key)) el.open = disclosures.get(key);
+    });
     if (y > 0) window.scrollTo(0, y);
-    const treeAfter = state.root.querySelectorAll('.bps-tree-scroll');
+    const treeAfter = state.root.querySelectorAll('.bps-tree-scroll, .bps-prefix-slot-grid');
     treeScrolls.forEach(([left, top], index) => {
       const el = treeAfter[index];
       if (!el) return;
       el.scrollLeft = left;
       el.scrollTop = top;
     });
+    const stageRail = state.root.querySelector('.bps-prefix-slot-grid');
+    revealHorizontal(stageRail?.querySelector('.is-on'), stageRail);
     /* 重绘后把已保存的搜索词重新作用到英雄选择器，避免筛选态丢失。 */
     state.root?.querySelectorAll('input[data-bps-search]').forEach((input) => {
       filterPicker(input.dataset.bpsSearch, input.value);
@@ -2493,6 +2513,7 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
     const current = state.root?.querySelector(`[data-bps-section="${key}"]`);
     if (!render || !current) { paint(); return; }
     const focus = focusToken();
+    const prefixScroll = current.querySelector('.bps-prefix-slot-grid')?.scrollLeft || 0;
     cancelAnimationFrame(sectionFrame);
     sectionFrame = requestAnimationFrame(() => {
       const holder = document.createElement('div');
@@ -2500,6 +2521,9 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
       const next = holder.firstElementChild;
       if (!next) return;
       current.replaceWith(next);
+      const stageRail = next.querySelector('.bps-prefix-slot-grid');
+      if (stageRail) stageRail.scrollLeft = prefixScroll;
+      revealHorizontal(stageRail?.querySelector('.is-on'), stageRail);
       restoreFocus(focus);
       decorateSections();
       applyZoom();
@@ -2667,6 +2691,7 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
       link.classList.toggle('is-active', active);
       link.setAttribute('aria-pressed', String(active));
     });
+    revealHorizontal(state.root.querySelector('[data-bps-jump].is-active'), state.root.querySelector('.bps-jump'));
   }
   function setActiveJump(key) {
     if (!key || key === state.active) return;
@@ -2740,15 +2765,16 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
       state.collapsed[id] = false;
       persist();
       paint();
-      window.scrollTo({top: 0, behavior: 'smooth'});
-      return;
     }
     const target = state.root?.querySelector(`#bps-${id}`);
     if (!target) return;
     const sticky = state.root.querySelector('.bps-sticky');
-    const bottom = sticky ? sticky.getBoundingClientRect().bottom : 0;
-    const top = target.getBoundingClientRect().top + window.scrollY - bottom - 16;
-    window.scrollTo({top: Math.max(0, top), behavior: 'smooth'});
+    const headerHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 56;
+    const stickyHeight = sticky && getComputedStyle(sticky).position === 'sticky'
+      ? sticky.getBoundingClientRect().height + 8 : 0;
+    const top = target.getBoundingClientRect().top + window.scrollY - headerHeight - stickyHeight - 16;
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    window.scrollTo({top: Math.max(0, top), behavior});
   }
 
   function onPick(action, hero) {
@@ -3878,6 +3904,12 @@ export function createBpStudio({esc, fmt, pct, icon, portrait, API_BASE}) {
     keyBound = (event) => {
       if (event.key === 'Escape' && flowCallout) flowCallout.hidden = true;
       if (event.key === 'Enter' || event.key === ' ') {
+        const heroPoint = event.target?.closest?.('g[data-bps-hero-card]');
+        if (heroPoint && state.root?.contains(heroPoint)) {
+          event.preventDefault();
+          heroPoint.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          return;
+        }
         const drill = event.target?.closest?.('[data-bps-cd-row]');
         if (drill && state.root?.contains(drill)) {
           event.preventDefault();

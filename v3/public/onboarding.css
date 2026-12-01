@@ -17,31 +17,6 @@
 }
 
 
-/* 分析页头部 · 当前赛事 chip */
-.desk-event-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 8px 22px -4px;
-  padding: 4px 12px;
-  border: 1px solid var(--line, #dcd6cc);
-  border-radius: 999px;
-  background: var(--paper, #fff);
-  color: var(--muted, #5c574e);
-  font-size: .75rem;
-  width: fit-content;
-  max-inline-size: 26ch;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.desk-event-chip-dot {
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: 999px;
-  background: var(--accent, #333);
-}
-
 .rc-effective-hint {
   margin: 0 0 10px;
   color: var(--quiet, #8a8378);

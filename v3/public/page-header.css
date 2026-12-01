@@ -1,90 +1,208 @@
-/* 统一页头：所有常规页面共用「眉题 · 宋体标题 · 一行说明」骨架。
-   以非分层样式最后加载，覆盖各页面历史遗留的标题字号/字族/装饰三角。
-   周报（report-sheet--weekly）与对话框不参与，保留各自语义。 */
+/* ────────────────────────────────────────────────────────────────────────────
+   全站版面契约（最后加载、非分层）
+   ----------------------------------------------------------------------------
+   以前每个页面各自定页宽、页边距、标题字号和装饰，谁后加载谁生效，于是
+   同一级标题在不同页面有 26/30/34/42px 四种字号、页宽有 1440/1560/1730 三种。
+   这里把「页框 / 页头 / 标题阶梯」收成唯一一份规则，页面样式不再决定这些值。
+
+   1. 页框：唯一页宽 1560、唯一页边距 clamp(18px, 2.8vw, 48px)，由 #content 持有。
+      页面外壳一律 max-width:none、padding-inline:0。
+   2. 页头：宋体主标题 + 一行说明 + 右行动作；无底色/无圆角/无阴影，
+      只有一条分隔线；文字与正文左边缘对齐。分组与页面由顶部面包屑给出，
+      页头不再放第二枚金色眉题。
+   3. 字阶：L1 32 / L2 20 / L3 17 / 正文 14（rem，随用户字号缩放）。
+   4. 例外：周报、单局复盘、长文档（.help-top）与对话框保留各自语义。
+
+   选择器统一带 #app 前缀：历史页面里有 #app #content .comp-page ... h1 这类
+   两层 ID 的 !important，只有同层 ID 才能压住。
+   ──────────────────────────────────────────────────────────────────────────── */
 
 :root {
-  --ui-page-title-font: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
-  --ui-page-title-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.25rem);
-  --ui-page-kicker-color: #a86f22;
-  --ui-page-rule: #e8e3da;
-  --ui-page-muted: #667274;
-  --ui-page-ink: #1c2b2e;
+  /* 页框 */
+  --ui-page-max: 1560px;
+  --ui-page-gutter: clamp(18px, 2.8vw, 48px);
+  /* 页头 */
+  --ui-page-title-font: var(--serif, "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif);
+  --ui-page-title-size: clamp(1.75rem, 1.35rem + 1.1vw, 2rem);
+  --ui-page-rule: var(--line);
+  --ui-page-muted: var(--muted);
+  --ui-page-ink: var(--text);
+  /* 标题阶梯：二级标题与三级标题只在这里定义 */
+  --ui-h2-size: 1.25rem;      /* 20：页面分区标题 */
+  --ui-h3-size: 1.0625rem;    /* 17：卡片/实体标题 */
+  --ui-lede-size: 0.875rem;   /* 14：页头说明 */
+  --ui-header-gap: 24px;
 }
 
-#content .page-header-unified {
-  display: flex;
-  align-items: flex-end;
+/* ── 1. 页框：一个页面只有一条内容边线 ──────────────────────────────────── */
+#app > #content:not(:has(.report-sheet--weekly)):not(:has(.md-page)) {
+  inline-size: 100%;
+  max-inline-size: var(--ui-page-max);
+  margin-inline: auto;
+  padding-inline: var(--ui-page-gutter);
+}
+
+/* 页面外壳不再自己定宽/定边距；内层外壳也不会叠加出第二道缩进。 */
+#app #content :is(.page, .comp-page, .gr-page, .cp-page, .lt-page, .rc-page, .mo-page,
+  .pf-page, .oe-page, .mn-page, .bps, .ds-page, .help-page, .sb-page, .mb-page,
+  .arch-page, .bgx-page, .xw-page, .xc-page, .thd-page, .sx-page):not(.md-page):not(.report-page) {
+  inline-size: 100% !important;
+  max-inline-size: none !important;
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+  padding-block: 26px 48px !important;
+}
+
+/* 路由外壳套页面外壳时（赛后笔记），只由最外层给一次上下留白。 */
+#app #content :is(.page, .comp-page, .gr-page, .cp-page, .lt-page, .rc-page, .mo-page,
+  .pf-page, .oe-page, .mn-page, .bps, .ds-page, .help-page, .sb-page, .mb-page,
+  .arch-page, .bgx-page, .xw-page, .xc-page, .thd-page, .sx-page):not(.md-page):not(.report-page)
+  :is(.page, .comp-page, .mn-page, .mb-page, .sb-page):not(.md-page):not(.report-page) {
+  padding-block: 0 !important;
+}
+
+/* 跳转后 #content 会被程序聚焦，UA 会给整页描一圈 2px 黑框；这里只去掉框，
+   跳转链接本身的可见焦点保留。 */
+#app > #content:focus,
+#app > #content:focus-visible { outline: none !important; }
+
+/* 采集页顶部那块淡色底把页头包成了卡片，与其他页的平面页头不一致。 */
+#app #content .page:has(.cap-page)::before { display: none !important; }
+
+/* ── 2. 页头：同一副骨架 ────────────────────────────────────────────────── */
+#app #content .page-header-unified:not(.xw-mast):not(.help-top) {
+  background: none !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-block-end: 1px solid var(--ui-page-rule) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 0 14px !important;
+  margin: 0 0 var(--ui-header-gap) !important;
+  text-align: start !important;
+  min-block-size: 0 !important;
+}
+
+/* 容器本身不是标题宿主时，按「左标题 / 右动作」排列。
+   标题单独顶部对齐，保证每页都从同一个 y 起；右侧动作仍贴底，和说明文字同一视觉基线。
+   容器对齐用 :where() 降到零优先级：各页在窄屏切纵排时自己的 align-items 仍然生效。 */
+:where(#app #content .page-header-unified:not(.page-h1-host):not(.xw-mast):not(.help-top)) {
+  align-items: end;
   justify-content: space-between;
-  gap: 16px;
-  padding-block: 10px 14px;
-  margin-block-end: 16px;
-  border-block-end: 1px solid var(--ui-page-rule);
+}
+#app #content .page-header-unified:not(.page-h1-host) > .page-h1-host {
+  align-self: start;
+}
+#app #content .page-header-unified:not(.page-h1-host):not(.xw-mast):not(.help-top) {
+  gap: 12px 24px !important;
+  flex-wrap: wrap !important;
 }
 
-#content .page-h1-host {
+#app #content .page-h1-host {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0 !important;
   min-inline-size: 0;
+  text-align: start;
 }
 
-#content .page-h1-host > .page-h1-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-block-end: 6px;
-  color: var(--ui-page-kicker-color);
-  font: 700 0.625rem/1 Manrope, var(--font);
-  letter-spacing: .16em;
-  text-transform: uppercase;
+/* 标题后的动作（按钮/切换）单独留白；说明文字走下面的 lede 规则。 */
+#app #content .page-h1-host > :is(button, .control, .primary, .intro-actions, .page-head-actions) {
+  margin-block-start: 12px;
 }
 
-#content .page-h1-host > .page-h1-kicker::before {
-  content: "";
-  inline-size: 18px;
-  block-size: 1px;
-  background: currentColor;
+/* 宿主里带主按钮时（如对方战队的「创建对手战队」），按钮放到标题右侧，
+   不单独占一行、也不在左侧留下大片空白。 */
+#app #content .page-h1-host:has(> :is(button, .primary, .control)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 16px;
+}
+#app #content .page-h1-host:has(> :is(button, .primary, .control)) > .page-h1 { grid-area: 1 / 1; }
+#app #content .page-h1-host:has(> :is(button, .primary, .control)) > :is(button, .primary, .control) {
+  grid-area: 1 / 2;
+  align-self: start;
+  margin-block-start: 0;
 }
 
-#content .page-h1 {
-  margin: 0;
-  color: var(--ui-page-ink);
-  font-family: var(--ui-page-title-font);
-  font-size: var(--ui-page-title-size);
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -.02em;
+#app #content .page-h1 {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  color: var(--ui-page-ink) !important;
+  font-family: var(--ui-page-title-font) !important;
+  font-size: var(--ui-page-title-size) !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -.02em !important;
   text-wrap: balance;
+  /* ppt-layout.css 给所有标题加了 text-box: trim-both cap alphabetic；
+     中文没有 cap/alphabetic 基线，裁完会把汉字上下伸出的笔画切掉（BP 工作台 被截断）。 */
+  text-box: normal !important;
 }
 
 /* 旧页面各自塞了三角/图标/英文眉题，统一页头里不再重复。 */
-#content .page-h1 .desk-h1-glyph,
-#content .page-h1 .desk-h1-tri,
-#content .page-h1 .ui-deco,
-#content .page-h1-host > .comp-kicker,
-#content .page-h1-host > .dash-eyebrow,
-#content .page-h1-host > .mo-kicker,
-#content .page-h1-host > .ds-event-kicker {
+#app #content .page-h1 :is(.desk-h1-glyph, .desk-h1-tri, .ui-deco, .ui-glyph, img, svg),
+/* 页头宿主里任何旧英文眉题/副标题都不再显示；分组信息看顶部面包屑。 */
+#app #content .page-h1-host > [class*="kicker"],
+#app #content .page-h1-host > [class*="eyebrow"] {
   display: none !important;
 }
 
-#content .page-h1-host p,
-#content .page-h1-host .comp-lead-sub,
-#content .page-h1-host .pbr-sub {
+#app #content .page-h1-host p,
+#app #content .page-h1-host .comp-lead-sub,
+#app #content .page-h1-host .pbr-sub,
+#app #content .page-h1-host .pbr-title-meta {
   margin-block-start: 6px;
   max-inline-size: 70ch;
   color: var(--ui-page-muted);
-  font-size: 0.8125rem;
+  font-size: var(--ui-lede-size);
   font-weight: 400;
   line-height: 1.6;
   text-wrap: pretty;
 }
 
+/* ── 3. 二级标题：只有登记过的页级分区标题参与，卡片标题不受影响 ────────── */
+#app #content:not(:has(.md-page)):not(:has(.report-sheet--weekly))
+  :is(.section-heading, .pbr-section-title, .capv-panel-title, .sc-section-head,
+  .xw-sec-title, .pf-section-head, .pf-head-top, .sb-section-title) h2,
+#app #content:not(:has(.md-page)):not(:has(.report-sheet--weekly)) h2.comp-section-title {
+  color: var(--ui-page-ink) !important;
+  font-size: var(--ui-h2-size) !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  letter-spacing: -.01em !important;
+  text-box: normal !important;
+}
+
+/* 页面标题已经说明的模块（如英雄榜下的「英雄表现」）不再重复一枚二级标题。 */
+#app #content .section[data-headless] > .section-heading { display: none; }
+
+/* ── 4. 窄屏：页框收边距，页头动作换行不压标题 ──────────────────────────── */
+@media (max-width: 900px) {
+  #app > #content:not(:has(.report-sheet--weekly)):not(:has(.md-page)) {
+    padding-inline: clamp(16px, 4vw, 28px);
+  }
+  /* 窄屏各页会把页头切成纵向；纵向时 align-items 是水平对齐，
+     必须回到 start，否则标题会被推到右边。 */
+  #app #content .page-header-unified:not(.page-h1-host):not(.xw-mast):not(.help-top) {
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 12px 16px !important;
+  }
+  #app #content .page-h1-host p { max-inline-size: 100%; }
+}
+
+/* 系列赛页头右侧是四格信息块，比标题高；顶部对齐，避免标题被压到信息块底部。 */
+#app #content .sb-hero { align-items: flex-start !important; }
+
 @media (forced-colors: active) {
-  #content .page-header-unified { border-block-end-color: CanvasText; }
-  #content .page-h1-host > .page-h1-kicker,
-  #content .page-h1,
-  #content .page-h1-host p,
-  #content .page-h1-host .comp-lead-sub,
-  #content .page-h1-host .pbr-sub { color: CanvasText; }
+  #app #content .page-header-unified { border-block-end-color: CanvasText !important; }
+  #app #content .page-h1,
+  #app #content .page-h1-host p,
+  #app #content .page-h1-host .comp-lead-sub,
+  #app #content .page-h1-host .pbr-sub { color: CanvasText !important; }
 }

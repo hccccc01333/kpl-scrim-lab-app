@@ -608,17 +608,11 @@ export function createCrossPage(h) {
     if (t.games) kpis.push({ n: `${t.gameWins}–${t.games - t.gameWins}`, label: '小局胜–负' });
     if (t.series) kpis.push({ n: String(sum.close), label: '打满' });
     return `<header class="xw-mast">
-      <div class="xw-mast-top">
-        <p class="xw-eyebrow">跨场分析<i>/</i>多场大场<i>/</i>${esc(scopeLabel())}</p>
-        <nav class="xw-mast-links">
-          <a href="#biggame">大场分析 <span>↗</span></a>
-          <a href="#series-builder">系列赛编组 <span>↗</span></a>
-        </nav>
-      </div>
       ${scopeChips()}
       <div class="xw-mast-main">
         <div class="xw-mast-copy">
-          <h1>${title}</h1>
+          <h1>跨场分析</h1>
+          <p class="xw-lede">${title}</p>
           <ul class="xw-kpis">${kpis.map((k) => `<li><b>${esc(k.n)}</b><span>${esc(k.label)}</span></li>`).join('')}</ul>
         </div>
         <div class="xw-rate">
@@ -1024,15 +1018,52 @@ export function createCrossPage(h) {
     };
   }
 
+  /* 赛后结论：用五路对位的净胜负说话，不再铺一行「谁输出高 / 谁死亡低」的流水账。
+     版式和赛中一致（xw-verdict），一句话放大顶在表格前面。 */
   function postgameStatement(a) {
-    if (!a || !a.total) return `<p class="xw-statement">这批大场没有可读的赛后面板，先补齐十人结算。</p>`;
+    const empty = `<div class="xw-verdict"><p class="xw-verdict-main">这批大场没有可读的赛后结算，先补齐十人面板。</p></div>`;
+    if (!a || !a.total || !a.execution?.own?.length) return empty;
     const roster = rosterOf(a.execution.own);
-    const top = roster.rows.slice().sort((x, y) => (y.dmgShare || 0) - (x.dmgShare || 0))[0];
-    const parts = [`${roster.rows.length} 名轮换选手有结算面板`];
-    if (top && num(top.dmgShare)) parts.push(`输出占比最高是 <em>${esc(top.name)}</em>（<em>${Math.round(top.dmgShare * 100)}%</em>，${top.games} 局）`);
-    const lowDeath = roster.rows.filter((x) => num(x.d)).sort((x, y) => x.d - y.d)[0];
-    if (lowDeath) parts.push(`场均死亡最低是 <em>${esc(lowDeath.name)}</em>（<em>${fmt.fixed(lowDeath.d, 1)}</em>）`);
-    return `<p class="xw-statement">${parts.join('；')}。</p>`;
+    if (!roster.rows.length) return empty;
+    const showValue = (m, v) => m.rate ? `${Math.round(v * 100)}%` : (m.digits ? fmt.fixed(v, m.digits) : plain(v));
+    const isGood = (g) => g.m.key === 'd' ? g.diff < 0 : g.diff > 0;
+    const gapLine = (g) => {
+      const abs = fmt.fixed(Math.abs(g.diff), g.m.digits || 0);
+      const tail = g.m.key === 'd' ? (g.diff < 0 ? `少 ${abs}` : `多 ${abs}`) : `${g.diff > 0 ? '+' : '−'}${abs}${g.m.rate ? '%' : ''}`;
+      return `${g.m.label} <b>${showValue(g.m, g.value)}</b>（${otherWord} ${showValue(g.m, g.other)}，${tail}）`;
+    };
+    const lanes = roster.rows.map((p) => {
+      const foe = (a.execution.foe || {})[p.pos] || {};
+      const gaps = [];
+      for (const m of EXEC_METRICS) {
+        if (m.noSupport && p.pos === '游走') continue;
+        const value = p[m.key], other = foe[m.key];
+        if (!num(value) || !num(other)) continue;
+        const vv = m.rate ? value * 100 : value, oo = m.rate ? other * 100 : other;
+        const diff = vv - oo;
+        gaps.push({ m, value, other, diff, score: Math.abs(diff) / Math.max(Math.abs(vv), Math.abs(oo), 1) });
+      }
+      const wins = gaps.filter(isGood).length;
+      return { ...p, gaps, win: wins, lose: gaps.length - wins };
+    });
+    const ahead = lanes.filter((x) => x.win > x.lose);
+    const behind = lanes.filter((x) => x.win < x.lose);
+    if (!ahead.length && !behind.length) {
+      return `<div class="xw-verdict"><p class="xw-verdict-main">${lanes.length} 路对位与对手基本持平，没有稳定的强弱路。</p></div>`;
+    }
+    const best = lanes.slice().sort((x, y) => (y.win - y.lose) - (x.win - x.lose) || y.games - x.games)[0];
+    const worst = lanes.slice().sort((x, y) => (x.win - x.lose) - (y.win - y.lose) || y.games - x.games)[0];
+    const main = `${lanes.length} 路对位：<b>${ahead.length}</b> 路占优、<b>${behind.length}</b> 路落后，<em class="xw-lead-word">${esc(best.pos)} · ${esc(best.name)}</em> 最稳。`;
+    const detail = (lane, good) => lane.gaps
+      .filter((g) => good ? isGood(g) : !isGood(g))
+      .sort((x, y) => y.score - x.score).slice(0, 3).map(gapLine).join('、');
+    const lines = [];
+    const bestLine = detail(best, true);
+    if (bestLine) lines.push(`<em class="xw-lead-word">${esc(best.pos)} · ${esc(best.name)}</em>：${bestLine}，${best.win} 项占优。`);
+    const worstLine = detail(worst, false);
+    if (worstLine) lines.push(`<b>${esc(worst.pos)} · ${esc(worst.name)}</b>：${worstLine}，${worst.lose} 项落后。`);
+    if (behind.length > 1) lines.push(`落后集中在 ${behind.slice(0, 3).map((x) => esc(x.pos)).join('、')}，先看这几路的经济与承伤差。`);
+    return `<div class="xw-verdict"><p class="xw-verdict-main">${main}</p>${lines.map((l) => `<p class="xw-verdict-take">${l}</p>`).join('')}</div>`;
   }
 
   function execModule(a, prev) {
@@ -1235,15 +1266,15 @@ export function createCrossPage(h) {
     const row = (x) => {
       const thin = x.n < 3;
       const tone = thin ? 'thin' : (num(x.lift) && x.lift < 0 ? 'bad' : 'good');
-      return `<div class="xw-pair is-${tone}">
+      return `<article class="xw-pair is-${tone}">
         <span class="xw-pair-faces">${x.heroes.map((h) => portrait(h, 'xw-face-img')).join('<i>+</i>')}</span>
         <span class="xw-pair-copy"><b title="${esc(x.label)}">${esc(x.label)}</b><small>${x.wins} 胜 ${x.n - x.wins} 负 · ${x.n} 局 · 胜率 ${rateNum(x.rate?.value)}%${!thin && num(x.lift) ? ` · ${x.lift >= 0 ? '+' : '−'}${Math.abs(Math.round(x.lift * 100))}%` : ''}</small></span>
         <em class="xw-pair-tag">${thin ? '样本少' : tone === 'good' ? '更好打' : '更吃力'}</em>
-      </div>`;
+      </article>`;
     };
     if (!hits.length) {
       return module({
-        id: 'draft-pair', span: 5, kicker: `英雄和 BP · 双人组合 · ${sideLabel()}`, meta: `组合池 ${poolCount} 组`,
+        id: 'draft-pair', span: 12, kicker: `英雄和 BP · 双人组合 · ${sideLabel()}`, meta: `组合池 ${poolCount} 组`,
         title: '无命中组合池',
         body: emptyVector(poolCount
           ? `这批 ${dp.total} 局里没有出现组合池中的双人组合。`
@@ -1251,9 +1282,9 @@ export function createCrossPage(h) {
       });
     }
     return module({
-      id: 'draft-pair', span: 5, kicker: `英雄和 BP · 双人组合 · ${sideLabel()}`, meta: `组合池 ${poolCount} 组`,
+      id: 'draft-pair', span: 12, kicker: `英雄和 BP · 双人组合 · ${sideLabel()}`, meta: `组合池 ${poolCount} 组`,
       title: `组合池命中 ${hits.length} 组`,
-      body: `<div class="xw-pairs">${hits.slice(0, 10).map(row).join('')}</div>`,
+      body: `<div class="xw-pairs">${hits.map(row).join('')}</div>`,
     });
   }
 

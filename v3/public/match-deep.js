@@ -1,5 +1,9 @@
 import { normalizedCamp, sampleNear } from './match-recap-metrics.js';
 import { glyph } from './ui-icons.js';
+import {
+  DEFAULT_API_BASE, viewMetricsOf, catalogOf, resolveValue, formatValue,
+  gradeOf, gradeHtml, metricPickerHtml, bindPicker, metricAvailable, ruleLaneKey,
+} from './modules/lane-metrics.js?v=20261129metrics2';
 /* 单局深度分析：比赛脉搏 / 总量 / 阶段对比 / 十人面板 / 十人热区 / 对位深区。
    全部为纯函数式构建，数据来自 /api/matches/<key>、/api/replay/<key>、/api/positions/<key>。
    视觉口径：深墨蓝底 + 金（本队）· 青（对手）+ 等宽数字 + 体素方块。 */
@@ -195,6 +199,30 @@ export function createMatchDeep(h) {
      未保存规则时注入的函数返回 null，界面不显示徽标，退回原展示。 */
   const fieldGrade = h.fieldGrade || (() => null);
   const subjectOf = h.subjectOf || (() => '');
+  /* 同分路对比的共享指标集：规则文档从 grade-rules 接口取，保存后原地重画五路卡片。 */
+  let ruleDoc = null, ruleLoading = false, duelCtx = null;
+  async function ensureRules() {
+    if (ruleDoc || ruleLoading) return;
+    ruleLoading = true;
+    try {
+      const response = await fetch(`${DEFAULT_API_BASE}/api/v3/grade-rules`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (response.ok) ruleDoc = await response.json();
+    } catch { /* 取不到规则时退回共享默认清单，不影响对局本身。 */ }
+    finally { ruleLoading = false; refreshDuelCards(); }
+  }
+  function refreshDuelCards() {
+    if (!duelCtx || typeof document === 'undefined') return;
+    const fresh = laneViews(...duelCtx);
+    for (const [lane, html] of Object.entries(fresh)) {
+      const old = document.querySelector(`[data-md-lane-view="${lane}"]`);
+      if (!old) continue;
+      const holder = document.createElement('div');
+      holder.innerHTML = html;
+      const node = holder.firstElementChild;
+      node.hidden = old.hidden;
+      old.replaceWith(node);
+    }
+  }
   const phaseWindows = h.phases || ((duration) => {
     const total = Number(duration) > 0 ? Number(duration) : 0;
     return [['0–4', 0, 240], ['4–10', 240, 600], ['10–结束', 600, Infinity]]
@@ -347,8 +375,8 @@ export function createMatchDeep(h) {
   /* ── 阶段对比（1:1 设计稿 7 列卡片式）─────────────────────────── */
   function phaseTable(rows) {
     if (!rows.length) return '';
-    const head = `<div class="ph-head"><h1>阶段对比</h1><span class="tag">本局描述</span></div>
-      <div class="ph-cols"><span>阶段</span><span>本队 / 分</span><span>对手 / 分</span>
+    const head = `<div class="section-heading md-section-heading"><div><h2>阶段对比</h2></div><span class="md-ev is-desc">本局描述</span></div>`;
+    const cols = `<div class="ph-cols"><span>阶段</span><span>本队 / 分</span><span>对手 / 分</span>
       <span>净差 / 分</span><span>红蓝BUFF</span><span>防御塔</span><span>入侵</span></div>`;
     const body = rows.map((r) => {
       /* 赛训组 2026-11-19：阶段对比里的横向细长条删除，只留数字。 */
@@ -369,7 +397,7 @@ export function createMatchDeep(h) {
         <div class="ph-mini"><small>入侵</small><b class="inv">${r.invade === null ? '—' : pct(r.invade)}</b></div>
       </div>`;
     }).join('');
-    return `<div class="md-phase-table">${head}${body}</div>`;
+    return `<div class="md-phase-table">${head}<div class="md-section-body md-phase-scroll">${cols}${body}</div></div>`;
   }
 
   /* ── 十人面板：对位比较 / 同队比较 ───────────────────────────────── */
@@ -467,8 +495,9 @@ export function createMatchDeep(h) {
       const key = `${k.killerCamp}-${k.killer}`;
       const row = stats.get(key) || { kills: 0, cutC: 0, targets: [] };
       row.kills += 1;
+      const killerLane = laneOfHero.get(key) || '';
       const victimLane = laneOfHero.get(`${k.victimCamp}-${k.victim}`) || '';
-      if (['中路', '发育路'].includes(victimLane)) {
+      if (['对抗路', '打野'].includes(killerLane) && ['中路', '发育路'].includes(victimLane)) {
         row.cutC += 1;
         if (!row.targets.includes(k.victim)) row.targets.push(k.victim);
       }
@@ -743,6 +772,27 @@ export function createMatchDeep(h) {
       { label: '参团', field: 'participation', get: (p) => read(p, 'participation'), text: (v) => pct(v) },
     ];
   }
+  /* 赛训组共享的同分路指标：key/标签/单位/方向来自共享目录，值由 resolveValue 统一算。 */
+  function sharedDuelDefs(duration, killStats, lane, players = []) {
+    const configLane = ruleLaneKey(lane);
+    const keys = viewMetricsOf(ruleDoc, configLane);
+    const defs = catalogOf(ruleDoc);
+    const capabilities = { replayKills: Boolean(killStats) };
+    return keys.map((key) => defs.find((m) => m.key === key))
+      .filter((m) => m && metricAvailable(m, configLane, capabilities))
+      .map((m) => ({
+        key: m.key, label: m.label, field: m.key, direction: m.direction,
+        get: (p) => resolveValue(m.key, p, {
+          duration, minutes: Number(duration) > 0 ? Number(duration) / 60 : null,
+          games: 1, killInfo: killStats ? killStats.get(`${p?.camp}-${p?.hero}`) : null,
+          foes: players.filter((foe) => foe && p && foe.camp !== p.camp),
+          ruleDoc, lane: configLane, metrics: p,
+        }),
+        text: (v) => formatValue(m.key, v),
+        death: m.direction === 'down',
+        word: m.direction === 'down' ? '更少' : '更高',
+      }));
+  }
   /* 某个选手在指定指标上的赛训评级徽标；无规则/无值返回空串。 */
   function gradeBadge(def, player) {
     if (!def?.field || !player || typeof fieldGrade !== 'function') return '';
@@ -765,7 +815,8 @@ export function createMatchDeep(h) {
           <span><b>${esc(p.hero || p.label || '—')}</b><small>${esc(p.label || '—')}</small></span></div>`
       : `<div class="md-duel-player ${side} is-empty"><span class="md-duel-face is-empty">?</span>
           <span><b>未匹配</b><small>—</small></span></div>`);
-    const defs = duelMetricDefs(duration, killStats);
+    const configLane = ruleLaneKey(lane);
+    const defs = sharedDuelDefs(duration, killStats, lane, players);
     let ownWins = 0, foeWins = 0, near = 0, big = 0;
     const rows = defs.map((def) => {
       const x = def.get(a), y = def.get(b);
@@ -797,11 +848,12 @@ export function createMatchDeep(h) {
         : level === 'near'
           ? '<span class="md-duel-j is-mute">基本接近</span>'
           : `<span class="md-duel-j is-${winner}">${winner === 'own' ? '本队' : '对手'}${def.word || LEVEL_LABEL[level]}${def.word ? '' : '优'}</span>`;
-      const badgeA = gradeBadge(def, a), badgeB = gradeBadge(def, b);
+      const badgeA = gradeHtml(gradeOf(def.key, x, ruleDoc, configLane));
+      const badgeB = gradeHtml(gradeOf(def.key, y, ruleDoc, configLane));
       return `<div class="md-duel-row">
         <span class="md-duel-name">${def.label}<i class="md-duel-level ${LEVEL_CLASS[level]}">${LEVEL_LABEL[level]}</i></span>
-        <b class="md-duel-num">${num(x) ? def.text(x) : '—'}${badgeA}</b>
-        <b class="md-duel-num">${num(y) ? def.text(y) : '—'}${badgeB}</b>
+        <b class="md-duel-num">${x === null ? '暂无数据' : def.text(x)}${badgeA}</b>
+        <b class="md-duel-num">${y === null ? '暂无数据' : def.text(y)}${badgeB}</b>
         <b class="md-duel-gap ${winner ? 'is-' + winner : 'is-mute'}">${gapText}</b>
         ${verdict}
       </div>`;
@@ -817,6 +869,10 @@ export function createMatchDeep(h) {
         <div class="md-duel-summary">${summary}</div>
         ${who(b, 'foe')}
       </div>
+      <div class="md-duel-picker">${metricPickerHtml({ lane: configLane, displayLane: lane,
+        selected: viewMetricsOf(ruleDoc, configLane), defs: catalogOf(ruleDoc), ruleDoc,
+        capabilities: { replayKills: Boolean(killStats) },
+        id: `md-${String(lane).replace(/[^\w\u4e00-\u9fa5]/g, '')}-lm` })}</div>
       <div class="md-duel-head"><span>指标</span><span>本队</span><span>对手</span><span>相对差距</span><span>结论</span></div>
       <div class="md-duel-rows">${rows}</div>
     </div>`;
@@ -883,6 +939,8 @@ export function createMatchDeep(h) {
 
   /* 首屏五路表的「详细数据」：一次生成五条对位的完整卡片，点击时只切 hidden。 */
   function laneViews(players, ownCamp, duration, kills) {
+    duelCtx = [players, ownCamp, duration, kills];
+    if (!ruleDoc) ensureRules();
     if (!players || !players.length) return {};
     const camp = ownCamp === 'left' ? 'blue' : ownCamp === 'right' ? 'red' : ownCamp;
     if (camp !== 'blue' && camp !== 'red') return {};
@@ -893,6 +951,11 @@ export function createMatchDeep(h) {
   function bindPanel(root) {
     if (panelBound) return;
     panelBound = true;
+    bindPicker({ root, apiBase: DEFAULT_API_BASE, idPrefix: 'md-',
+      getState: () => ({ doc: ruleDoc, lane: ruleLaneKey(panelLane) }),
+      onSaved: () => refreshDuelCards(),
+      onError: () => {} });
+    document.addEventListener('grade-rules:saved', () => { ruleDoc = null; ensureRules(); });
     const syncLane = (box) => {
       box.querySelectorAll('[data-md-lane]').forEach((b) => {
         const on = b.dataset.mdLane === panelLane;
@@ -1966,19 +2029,18 @@ export function createMatchDeep(h) {
     const fightBadge = fightCount ? fightWins / fightCount >= 0.7 ? ['团战占优', 'is-good']
       : fightWins / fightCount >= 0.45 ? ['五五开', 'is-thin'] : ['团战吃亏', 'is-bad'] : ['无团战数据', 'is-thin'];
     const fightLede = (() => {
-      const parts = [];
-      const fullFights = fiveVfive.length ? fiveVfive : fightsInfo.filter((x) => x.total >= 8);
-      if (fightCount) {
-        parts.push(`本局 ${fightCount} 波团战我方 ${fightWins} 胜 ${fightLosses} 负${fightDraws ? ` ${fightDraws} 平` : ''}`);
-        if (firstFights.length) parts.push(`我方首杀的 ${firstFights.length} 波 ${firstWins} 胜`);
-        if (foeFirst.length) parts.push(`对方首杀 ${foeFirst.length} 波，我方 ${foeFirstWins} 胜`);
-        if (fiveVfive.length) parts.push(`5v5 团战 ${fiveVfive.length} 波、赢下 ${fiveWins} 波`);
-        else if (fullFights.length) parts.push(`大团（≥8 人）${fullFights.length} 波、赢下 ${fullFights.filter((x) => x.result === 'win').length} 波`);
-        if (bestFight && num(bestFight.swing)) {
-          parts.push(`最大单波经济差变化 ${diff(bestFight.swing)}（${time(bestFight.t)}）`);
+      if (!fightCount) return '';
+      const parts = [`本局团战 ${fightWins} 胜 ${fightLosses} 负${fightDraws ? ` ${fightDraws} 平` : ''}`];
+      if (firstFights.length || foeFirst.length) {
+        parts.push(`首杀 ${firstFights.length}:${foeFirst.length}`);
+        if (firstFights.length && firstWins === firstFights.length && foeFirst.length && foeFirstWins === 0) {
+          parts.push(`我方首杀的 ${firstFights.length} 波全部获胜，对方首杀的 ${foeFirst.length} 波我方均未取胜，先手权与团战结果高度一致`);
+        } else {
+          parts.push(`我方首杀 ${firstFights.length} 波赢下 ${firstWins} 波，对方首杀 ${foeFirst.length} 波我方赢下 ${foeFirstWins} 波`);
         }
-        if (num(avgTotal)) parts.push(`平均每波 ${avgTotal.toFixed(1)} 人参战`);
-        if (num(avgEnd)) parts.push(`平均每波持续 ${avgEnd.toFixed(0)} 秒`);
+      }
+      if (bestFight && num(bestFight.swing)) {
+        parts.push(`最大单波经济差 ${diff(bestFight.swing)}（${time(bestFight.t)}）`);
       }
       return parts.join('；');
     })();
@@ -2002,7 +2064,7 @@ export function createMatchDeep(h) {
     </button>`).join('')}</div>` : '';
     const fightAnalysis = `<div class="md-viz-analysis md-bprev ${fightBadge[1]}">
       <div class="md-bprev-head"><b>团战分析</b><span class="md-bprev-badge ${fightBadge[1]}">${fightBadge[0]}</span></div>
-      <p class="md-bprev-lede">${fightLede || '这局回放没有团战账本'}。</p>
+      <p class="md-bprev-lede md-analysis-conclusion">${fightLede || '这局回放没有团战账本'}。</p>
       <div class="md-bprev-stats">${fightTiles.map(([label, value, note]) => `<div class="md-bprev-stat"><span class="md-bprev-stat-label">${label}</span><span class="md-bprev-stat-value">${value}</span><span class="md-bprev-stat-note">${note}</span></div>`).join('')}</div>
       ${fightSizes ? `<div class="md-fight-splits">${fightSizes}</div>` : ''}
       ${fightKeys}
@@ -2181,16 +2243,20 @@ export function createMatchDeep(h) {
     const deathBadge = !num(ownImpact) && !num(foeImpact) ? ['没有损失数据', 'is-thin']
       : netImpact >= 300 ? ['掉点端占优', 'is-good'] : netImpact <= -300 ? ['掉点端吃亏', 'is-bad'] : ['掉点互有往来', 'is-thin'];
     const deathLede = (() => {
+      if (!rows.length) return '';
       const parts = [];
-      parts.push(`本局我方 ${ownDeaths.length} 次阵亡${num(ownImpact) ? `，合计影响 ${diff(ownImpact)}` : ''}`);
-      if (foeDeaths.length) parts.push(`对方 ${foeDeaths.length} 次阵亡${num(foeImpact) ? `，我方获得 ${diff(foeImpact)}` : ''}`);
-      if (ownDeaths.length) {
-        parts.push(ownInFight === ownDeaths.length ? '全部死在团战里'
-          : `${ownInFight} 次死在团战里、${ownDeaths.length - ownInFight} 次在团战外`);
-        if (ownCaught) parts.push(`其中 ${ownCaught} 次队友不在附近、附近有对手（被抓单）`);
-        parts.push(`按人看：${heroCountText(ownDeaths, true)}`);
+      if (num(netImpact)) {
+        parts.push(`本局掉点端${netImpact >= 0 ? '净赚' : '净亏'} ${fmt(Math.abs(netImpact))}`);
+      } else {
+        parts.push(`本局我方 ${ownDeaths.length} 次阵亡、对方 ${foeDeaths.length} 次阵亡`);
       }
-      if (biggest && num(biggest.impact)) parts.push(`最大一笔 ${time(biggest.d.t)} ${biggest.d.hero} ${diff(biggest.impact)}`);
+      if (ownDeaths.length) {
+        parts.push(ownInFight === ownDeaths.length ? `我方 ${ownDeaths.length} 次阵亡全部发生在团战内`
+          : `我方 ${ownInFight} 次阵亡发生在团战内、${ownDeaths.length - ownInFight} 次发生在团战外`);
+        if (ownCaught) parts.push(`${ownCaught} 次属于队友不在附近且附近有对手`);
+        parts.push(`我方掉点最多的是 ${heroCountText(ownDeaths, true)}`);
+      }
+      if (biggest && num(biggest.impact)) parts.push(`最大单笔影响为 ${time(biggest.d.t)} ${biggest.d.hero} ${diff(biggest.impact)}`);
       return parts.join('；');
     })();
     const deathTiles = [
@@ -2219,7 +2285,7 @@ export function createMatchDeep(h) {
     ];
     const deathAnalysis = `<div class="md-viz-analysis md-bprev ${deathBadge[1]}">
       <div class="md-bprev-head"><b>掉点分析</b><span class="md-bprev-badge ${deathBadge[1]}">${deathBadge[0]}</span></div>
-      <p class="md-bprev-lede">${deathLede || '这局回放没有掉点数据'}。</p>
+      <p class="md-bprev-lede md-analysis-conclusion">${deathLede || '这局回放没有掉点数据'}。</p>
       <div class="md-bprev-stats">${deathTiles.map(([label, value, note]) => `<div class="md-bprev-stat"><span class="md-bprev-stat-label">${label}</span><span class="md-bprev-stat-value">${value}</span><span class="md-bprev-stat-note">${note}</span></div>`).join('')}</div>
       <div class="md-death-splits">
         <div class="md-death-phases"><b>阶段分布</b>${phaseBars}</div>
@@ -2242,8 +2308,12 @@ export function createMatchDeep(h) {
       selectedDeath: defaultDeath ? rows.indexOf(defaultDeath) : null,
       pick: '',
     };
+    const fightDisclosure = fightCount ? `<details class="md-fight-details" data-md-fight-details>
+      <summary><span>团战地图与逐波明细</span><small>${fmt(fightCount)} 场团战</small></summary>
+      ${fightBoard}
+    </details>` : '';
     return {
-      fights: fightCount ? `${fightBoard}${fightAnalysis}` : '',
+      fights: fightCount ? `${fightDisclosure}${fightAnalysis}` : '',
       deaths: rows.length ? `${deathBoard}${deathAnalysis}` : '',
     };
   }
@@ -2283,6 +2353,8 @@ export function createMatchDeep(h) {
       halo.setAttribute('r', (Number(dot.getAttribute('r')) + 4).toFixed(1));
     }
     if (jump) {
+      const disclosure = box.closest('[data-md-fight-details]');
+      if (disclosure) disclosure.open = true;
       const node = box.querySelector(`[data-fight="${index}"]`);
       if (node) node.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }

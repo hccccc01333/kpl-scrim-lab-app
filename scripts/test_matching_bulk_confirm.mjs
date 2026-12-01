@@ -14,6 +14,11 @@ assert.match(js, /select\.dataset\.mbCamp !== camp/, '只更新当前阵营的�
 assert.match(js, /可点侧栏「一键确认」批量复核/, '复核提示必须告诉教练有批量入口');
 assert.match(css, /\.mb-confirm-all:disabled/, '禁用态要有可辨识样式');
 assert.match(css, /\.mb-side > header \{[^}]*flex-wrap: wrap/, '窄屏侧栏标题与按钮要能换行');
-assert.match(app, /matching-page\.js\?v=20261128ui5/, '模块版本戳必须更新，避免旧缓存');
+assert.match(app, /matching-page\.js\?v=20261130fixes1/, '模块版本戳必须更新，避免旧缓存');
+assert.match(js, /<td class="mb-rule-map-cell"[^>]*>/, '映射列必须保留 td 表格语义');
+assert.match(js, /<div class="mb-rule-map">/, '映射内容用内部网格对齐文字与箭头');
+assert.match(js, /<td class="mb-rule-ops-cell"><div class="mb-rule-ops">/, '操作列必须保留 td 表格语义');
+assert.match(css, /\.mb-rule-table tbody th, \.mb-rule-table tbody td \{[^}]*vertical-align: middle/, '规则表单元格必须统一垂直居中');
+assert.match(css, /#content \.mb-rule-table :is\(thead th, tbody th, tbody td\) \{[^}]*border-color: var\(--mb-line\) !important/, '规则表行线必须覆盖全局 td 边框色');
 
 console.log('matching bulk confirm: all assertions passed');

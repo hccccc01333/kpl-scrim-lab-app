@@ -20,7 +20,7 @@ assert(empty.includes('pbr-filter-label">周期') && empty.includes('pbr-filter-
 assert(empty.includes('11-09 ~ 11-15') && empty.includes('对比上周同期 11-02 ~ 11-08'), 'period range and comparison must remain explicit');
 
 const competitions = source('competitions.js');
-assert((competitions.match(/class="comp-stat-card"/g) || []).length === 3, 'competition summary must render three stat cards');
+assert(!competitions.includes('comp-stat-card'), 'competition summary band is intentionally removed');
 assert(competitions.includes('comp-card--fill'), 'competition cards must be able to fill the viewport');
 assert(!competitions.includes('class="comp-carousel-markers"'), 'competition carousel must keep only one pagination scheme');
 assert(competitions.includes('comp-table-wrap--archive') && competitions.includes('comp-table-actions'), 'archive table and actions need alignment hooks');
@@ -37,7 +37,11 @@ assert(matching.includes('mb-status--text'), 'matching state needs a textual sta
 
 const series = source('series-builder.js');
 assert(series.includes('<details class="sb-help">'), 'series instructions must collapse into help');
-assert(series.includes('sb-faces--large') && series.includes('sb-row-lineup--wrap'), 'series hero faces need larger wrapping layout');
+assert(series.includes('sb-faces--large') && series.includes('sb-row-lineup--wrap'), 'series hero faces need a dedicated lineup layout');
+const uiSystem = source('ui-system.css');
+assert.match(uiSystem, /\.sb-row-lineup--wrap \{[^}]*flex-wrap: nowrap[^}]*overflow-x: auto/s, '系列赛双方阵容必须保持单行，空间不足时横向滚动');
+assert.match(uiSystem, /\.sb-faces--large :is\(img, \.sb-face\) \{ inline-size: 20px; block-size: 20px; min-inline-size: 0; min-block-size: 0; \}/, '系列赛头像必须收缩到单行可容纳尺寸');
+assert.match(uiSystem, /\.sb-row \{\s*--sb-cols:[^;]*minmax\(248px, 1fr\) 24px;/s, '桌面阵容列必须加宽以完整显示双方十人');
 assert(series.includes('sb-day-progress') && series.includes('role="progressbar"'), 'series progress must sit with counts and expose text semantics');
 
 const notes = source('match-notes.js');
@@ -69,7 +73,7 @@ assert(cross.includes('xw-mod-note--contained'), 'cross metric notes must stay a
 const capture = source('capture-page.js');
 assert(!capture.includes('capv-next-num'), 'ingest hero must not show a giant step watermark');
 assert(capture.includes('capv-next-side--compact') && !capture.includes('capv-connection-status'), 'ingest authorization issue/CTA must be consolidated in the hero');
-assert(capture.includes('capv-page--aligned') && capture.includes('capv-context'), 'ingest breadcrumb/title context must be explicit');
+assert(capture.includes('capv-page--aligned') && !capture.includes('capv-context'), 'ingest breadcrumb is redundant with the top bar and tabs');
 assert(capture.includes('${fmt(autoPassed)} <em>局</em>') && capture.includes('${fmt(needReview)} <em>条</em>'), 'ingest count units must be consistently spaced');
 
 const app = source('app.js');

@@ -142,6 +142,16 @@
 .pc-page .hc-card-title { margin: 4px 0 0; font-size: 19px; font-weight: 750; line-height: 1.45; color: var(--pcink); }
 .pc-page .hc-card-title em { font-style: normal; color: var(--pca); }
 .pc-page .hc-card-canvas { margin: 0; border: 0; padding: 16px 18px 20px; }
+.pc-page .pc-metric-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-block-end: 10px; }
+.pc-page .pc-metric-note { margin: 0; }
+.pc-page .pc-conclusion { display: grid; gap: 7px; margin-block-start: 16px; padding: 15px 17px; border: 1px solid var(--pcline); border-inline-start: 3px solid var(--pca); border-radius: 10px; background: var(--pcwash); }
+.pc-page .pc-conclusion-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.pc-page .pc-conclusion-head h4 { margin: 0; font-size: 13px; font-weight: 800; color: var(--pcink); }
+.pc-page .pc-conclusion-head span { font-size: 11.5px; color: var(--pcmute); }
+.pc-page .pc-conclusion p { margin: 0; font-size: 13px; line-height: 1.7; }
+.pc-page .pc-conclusion-claim { font-weight: 750; color: var(--pcink); }
+.pc-page .pc-conclusion-evidence { color: var(--pcmute); }
+.pc-page .pc-conclusion-advice b { color: var(--pca); }
 
 /* 两视图同屏并排，窄屏堆叠；短面板不拉伸 */
 .pc-page .hcv { position: relative; }
@@ -305,3 +315,173 @@
 :root[data-theme="dark"] .pc-page .hc-controlbar { background: rgba(24, 36, 44, .97); }
 :root[data-theme="dark"] .pc-page .hc-duel-side.a { background: linear-gradient(120deg, var(--pca-soft), #18242c); }
 :root[data-theme="dark"] .pc-page .hc-duel-side.b { background: linear-gradient(240deg, var(--pcb-soft), #18242c); }
+
+/* 第二轮：白色主导；双方、口径和指标连贯呈现。 */
+#app #content .page.pc-page.ui-page-shell {
+  --pcink: var(--text); --pcmute: var(--muted); --pcpaper: var(--paper);
+  --pcline: var(--line); --pcwash: var(--paper-2);
+  gap: 18px !important;
+}
+#app #content .pc-page .pc-page-head { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin: 0 !important; padding-block-end: 16px !important; border-block-end: 1px solid var(--line); }
+#app #content .pc-page .pc-page-head p { margin-block-start: 6px; color: var(--muted); font-size: var(--fs-1); line-height: 1.7; }
+#app #content .pc-page .hc-hero-scope { color: var(--muted); font-size: var(--fs-1) !important; padding-block-end: 2px; }
+#app #content .pc-page .hc-controlbar { position: static !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; backdrop-filter: none !important; }
+#app #content .pc-page .hc-controlbar-filters { align-items: center; gap: 10px 16px !important; }
+#app #content .pc-page .hc-filter { gap: 8px !important; color: var(--muted); font-size: var(--fs-1) !important; }
+#app #content .pc-page .hc-filter select { min-block-size: 36px !important; min-inline-size: 110px; background: var(--paper) !important; }
+#app #content .pc-page .pc-refresh { margin-inline-start: auto; }
+#app #content .pc-page .pc-quick-picks { position: relative; color: var(--muted); font-size: var(--fs-1); }
+#app #content .pc-page .pc-quick-picks summary { min-block-size: 40px; display: flex; align-items: center; gap: 6px; padding: 8px; cursor: pointer; border-radius: var(--r-sm); }
+#app #content .pc-page .pc-quick-picks summary::after { content: '+'; margin-inline-start: 2px; }
+#app #content .pc-page .pc-quick-picks[open] summary::after { content: '−'; }
+#app #content .pc-page .pc-quick-picks summary:hover { background: var(--surface); color: var(--text); }
+#app #content .pc-page .pc-quick-picks > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+#app #content .pc-page .pc-reach { min-block-size: 32px !important; padding: 4px 8px !important; border-radius: var(--r-sm) !important; background: var(--paper) !important; color: var(--text) !important; border-color: var(--line) !important; font-size: var(--fs-1) !important; }
+#app #content .pc-page .pc-hero { margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; overflow: visible; }
+#app #content .pc-page .pc-hero::before { content: none !important; }
+#app #content .pc-page .hc-duel { grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr) !important; align-items: stretch; gap: 20px !important; margin: 0 !important; }
+#app #content .pc-page .hc-duel-side { display: grid; grid-template-columns: minmax(0, 1fr) auto !important; gap: 12px 16px !important; padding: 16px 20px !important; border: 1px solid var(--line) !important; border-radius: var(--r-md) !important; background: var(--paper) !important; box-shadow: none !important; }
+#app #content .pc-page .hc-duel-id { gap: 12px !important; align-items: center; }
+#app #content .pc-page .hc-duel-id b { font-size: 1.25rem !important; line-height: 1.4 !important; color: var(--text) !important; white-space: normal !important; overflow-wrap: anywhere; }
+#app #content .pc-page .hc-duel-id > div > span { font-size: .75rem !important; line-height: 1.5; letter-spacing: 0 !important; }
+#app #content .pc-page .hc-duel-side.a .hc-duel-id > div > span { color: var(--pca); }
+#app #content .pc-page .hc-duel-side.b .hc-duel-id > div > span { color: var(--pcb); }
+#app #content .pc-page .hc-duel-id small { font-size: .75rem !important; line-height: 1.6; color: var(--muted); }
+#app #content .pc-page .pc-mono { inline-size: 40px; block-size: 40px; border-radius: var(--r-sm); }
+#app #content .pc-page .pc-mono.a { color: var(--pca); background: var(--pca-soft); }
+#app #content .pc-page .pc-mono.b { color: var(--pcb); background: var(--pcb-soft); }
+#app #content .pc-page .hc-duel-num b { font-size: 1.625rem !important; line-height: 1.2; color: var(--text) !important; }
+#app #content .pc-page .hc-duel-num span { font-size: .75rem !important; color: var(--muted); }
+#app #content .pc-page .hc-duel-side > select { grid-column: 1 / -1; inline-size: 100%; min-block-size: 36px !important; padding-block: 6px !important; background: var(--paper) !important; }
+#app #content .pc-page .hc-vs { gap: 6px; align-content: center; }
+#app #content .pc-page .hc-vs-tag { font-size: .75rem !important; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+#app #content .pc-page .hc-vs .pc-score { display: flex; align-items: baseline; gap: 10px; font: 700 1.875rem/1.2 var(--font); letter-spacing: -.025em; }
+#app #content .pc-page .hc-vs .pc-score .a { color: var(--pca); }
+#app #content .pc-page .hc-vs .pc-score .b { color: var(--pcb); }
+#app #content .pc-page .hc-vs .pc-score i { display: inline; inline-size: auto; block-size: auto; margin: 0; background: none; box-shadow: none; font: inherit; color: #a1a6b0; }
+#app #content .pc-page .hc-vs small { font-size: .75rem !important; color: var(--muted); }
+#app #content .pc-page .hc-verdict { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; }
+#app #content .pc-page .hc-verdict-tag { flex: none; padding: 0; font: 600 var(--fs-1)/1.7 var(--font); letter-spacing: 0; color: var(--text); background: transparent; }
+#app #content .pc-page .hc-fact { margin: 0; font-size: var(--fs-1) !important; line-height: 1.7; color: var(--muted); }
+#app #content .pc-page .hc-index { display: flex !important; gap: 20px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-block-end: 1px solid var(--line) !important; border-radius: 0 !important; background: transparent !important; }
+#app #content .pc-page .hc-index button { flex: 0 0 auto !important; min-block-size: 44px !important; padding: 10px 0 !important; border: 0 !important; border-block-end: 2px solid transparent !important; border-radius: 0 !important; font-size: var(--fs-body) !important; background: transparent !important; color: var(--muted); }
+#app #content .pc-page .hc-index button[aria-current] { color: var(--text); border-block-end-color: var(--text) !important; }
+#app #content .pc-page .hc-index button:hover { color: var(--text); transform: none; }
+#app #content .pc-page .hc-index button i { display: none; }
+#app #content .pc-page .hc-cards { gap: 32px !important; }
+#app #content .pc-page .hc-card { padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; scroll-margin-block-start: calc(var(--header-height) + 20px); }
+#app #content .pc-page .hc-card-head { padding: 8px 0 12px !important; border: 0; gap: 16px !important; }
+#app #content .pc-page .hc-card-heading { gap: 0; }
+#app #content .pc-page .hc-card-heading > .ui-glyph, #app #content .pc-page .hc-card-no { display: none; }
+#app #content .pc-page .hc-card-name { font-size: 1.0625rem !important; font-weight: 700; color: var(--text); }
+#app #content .pc-page .hc-card-title { margin-block-start: 4px; font-size: var(--fs-1) !important; line-height: 1.6; font-weight: 400; color: var(--muted); }
+#app #content .pc-page .hc-card-canvas { padding: 0 !important; }
+#app #content .pc-page .pc-metric-note { margin: 0 0 10px; color: var(--muted); font-size: .75rem; }
+#app #content .pc-page .pc-metric-scroll { max-inline-size: 100%; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); }
+#app #content .pc-page .pc-vs-table { display: table; table-layout: fixed; inline-size: 100%; max-inline-size: none; border-collapse: collapse; }
+#app #content .pc-page :is(.pc-vs-head, .pc-vs-row) { display: table-row; padding: 0; border: 0; border-radius: 0; }
+#app #content .pc-page .pc-vs-table :is(th, td) { padding: 14px 20px; border-block-end: 1px solid var(--line); font-size: var(--fs-body); line-height: 1.5; text-align: start; vertical-align: middle; }
+#app #content .pc-page .pc-vs-table thead th { padding-block: 12px; background: var(--paper-2) !important; color: var(--muted) !important; font-size: var(--fs-1); font-weight: 500; }
+#app #content .pc-page .pc-vs-table :is(th, td):not(:first-child) { text-align: end; }
+#app #content .pc-page .pc-vs-table thead th.a { color: var(--pca) !important; }
+#app #content .pc-page .pc-vs-table thead th.b { color: var(--pcb) !important; }
+#app #content .pc-page .pc-vs-table tbody th { font-weight: 500; color: var(--text); background: transparent; }
+#app #content .pc-page .pc-vs-table tbody tr:last-child > * { border-block-end: 0; }
+#app #content .pc-page .pc-vs-val { display: inline-flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: 5px; font: 600 1.25rem/1.5 var(--font); color: var(--text); letter-spacing: -.02em; }
+#app #content .pc-page .pc-vs-val.a.is-win { color: var(--pca); }
+#app #content .pc-page .pc-vs-val.b.is-win { color: var(--pcb); }
+#app #content .pc-page .pc-vs-val i { position: static; display: inline-block; transform: none; margin: 0; padding: 2px 5px; border-radius: 4px; color: var(--pca); background: var(--pca-soft); font: 500 .6875rem/1.4 var(--font); letter-spacing: 0; }
+#app #content .pc-page .pc-vs-val.b i { color: var(--pcb); background: var(--pcb-soft); }
+#app #content .pc-page .pc-vs-val .lm-grade { margin: 0; font-size: .6875rem; }
+#app #content .pc-page .hcv-pane { border-color: var(--line); background: var(--paper); }
+#app #content .pc-page .hcv-pane-cap { background: var(--paper-2); color: var(--muted); font-size: var(--fs-1); }
+#app #content .pc-page .hcv-pane.is-b .hcv-pane-cap { background: var(--paper-2); color: var(--muted); }
+#app #content .pc-page .hcv-pane-no { color: var(--muted); background: transparent; }
+#app #content .pc-page .hcv-hero { padding: 16px 20px; }
+#app #content .pc-page .hcv-figure b { font-size: 1.75rem; }
+@media (max-width: 1000px) {
+  #app #content .pc-page .hc-controlbar-filters { gap: 10px 12px !important; }
+  #app #content .pc-page .hc-duel { grid-template-columns: minmax(0, 1fr) 82px minmax(0, 1fr) !important; gap: 12px !important; }
+  #app #content .pc-page .hc-duel-side { grid-template-columns: minmax(0, 1fr) !important; padding: 16px !important; }
+  #app #content .pc-page .hc-duel-num { display: flex; align-items: baseline; gap: 8px; }
+}
+@media (max-width: 620px) {
+  #app #content .page.pc-page.ui-page-shell { gap: 16px !important; }
+  #app #content .pc-page .pc-page-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; }
+  #app #content .pc-page .pc-page-head > div { display: contents; }
+  #app #content .pc-page .pc-page-head h1 { grid-column: 1; margin: 0; }
+  #app #content .pc-page .pc-page-head p { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+  #app #content .pc-page .pc-page-head .hc-hero-scope { grid-column: 2; grid-row: 1; margin: 0; font-size: .6875rem; }
+  #app #content .pc-page .hc-controlbar-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px !important; }
+  #app #content .pc-page .hc-filter { display: grid; min-inline-size: 0; gap: 6px !important; }
+  #app #content .pc-page .hc-filter select { min-inline-size: 0 !important; inline-size: 100%; }
+  #app #content .pc-page .pc-refresh { margin-inline-start: 0; }
+  #app #content .pc-page .pc-quick-picks { grid-column: auto; }
+  #app #content .pc-page .pc-quick-picks summary { gap: 4px; padding-inline: 0; white-space: nowrap; }
+  #app #content .pc-page .pc-quick-picks summary span { display: none; }
+  #app #content .pc-page .pc-quick-picks[open] { grid-column: 1 / -1; }
+  #app #content .pc-page .lm-picker { min-inline-size: 0; }
+  #app #content .pc-page .lm-picker > button { inline-size: 100%; padding-inline: 5px; }
+  #app #content .pc-page .lm-pop { inset-inline: 0 auto; inline-size: min(360px, calc(100vw - 32px)); }
+  #app #content .pc-page .pc-refresh { padding-inline: 5px; }
+  #app #content .pc-page .hc-duel { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  #app #content .pc-page .hc-duel-side { grid-template-columns: minmax(0, 1fr) !important; padding: 12px !important; gap: 10px !important; }
+  #app #content .pc-page .hc-duel-side.a { grid-column: 1; grid-row: 1; }
+  #app #content .pc-page .hc-duel-side.b { grid-column: 2; grid-row: 1; }
+  #app #content .pc-page .hc-duel-id { gap: 8px; }
+  #app #content .pc-page .pc-mono { inline-size: 28px; block-size: 28px; font-size: .75rem; }
+  #app #content .pc-page .hc-duel-id > div > b { font-size: 1.125rem !important; }
+  #app #content .pc-page .hc-duel-id small { font-size: .6875rem !important; }
+  #app #content .pc-page .hc-duel-num { display: flex !important; flex-direction: row; gap: 8px; align-items: baseline; }
+  #app #content .pc-page .hc-duel-num b { font-size: 1.375rem !important; }
+  #app #content .pc-page .hc-vs { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; justify-content: center; gap: 12px; min-block-size: 32px; }
+  #app #content .pc-page .hc-vs .pc-score { font-size: 1.375rem; }
+  #app #content .pc-page .hc-vs small { display: none; }
+  #app #content .pc-page .hc-verdict { align-items: start; gap: 8px; }
+  #app #content .pc-page .hc-index { gap: 18px !important; overflow-x: auto; flex-wrap: nowrap; }
+  #app #content .pc-page .pc-vs-table :is(th, td) { padding: 12px 10px; }
+  #app #content .pc-page .pc-vs-val { font-size: 1.0625rem; }
+}
+/* Third round: concise context, quiet missing values, persistent controls. */
+#app #content .pc-page .pc-controls { min-inline-size: 0; }
+#app #content .pc-page .pc-controls > summary { display: none; }
+#app #content .pc-page .pc-controls > .hc-controlbar { display: block; }
+#app #content .pc-page .pc-notices:not(:has(p)) { display: none; }
+#app #content .pc-page .pc-notices { display: grid; gap: 8px; }
+#app #content .pc-page .pc-results { display: grid; gap: 18px; min-inline-size: 0; }
+#app #content .pc-page .pc-context { margin-block-start: 12px; color: var(--muted); font-size: var(--fs-1); }
+#app #content .pc-page .pc-context > summary { cursor: pointer; line-height: 1.7; }
+#app #content .pc-page .pc-context > summary span { margin-inline-start: 12px; color: var(--text); }
+#app #content .pc-page .pc-context p { margin: 8px 0 0; max-inline-size: 85ch; }
+#app #content .pc-page .is-cross-lane .hc-vs .pc-score { font-size: 1.25rem; }
+#app #content .pc-page .pc-value-unit { margin-inline-start: 3px; color: var(--muted); font: 400 .75rem/1.5 var(--font); }
+#app #content .pc-page .pc-vs-val .ui-value-missing { font-size: var(--fs-body); }
+.pc-sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 620px) {
+  #app #content .pc-page .pc-controls > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: 48px; padding: 10px 12px; border: 1px solid var(--line) !important; border-radius: var(--r-sm); font-size: var(--fs-1); color: var(--text); }
+  #app #content .pc-page .pc-controls > summary span { flex: none; color: var(--accent); }
+  #app #content .pc-page .pc-controls:not([open]) > .hc-controlbar { display: none !important; }
+  #app #content .pc-page .pc-controls[open] > .hc-controlbar { padding-block-start: 12px !important; }
+  #app #content .pc-page .pc-results { gap: 12px; }
+  #app #content .pc-page .hc-duel { gap: 8px !important; }
+  #app #content .pc-page .hc-vs { min-block-size: 24px; flex-direction: row !important; gap: 8px; padding: 0; }
+  #app #content .pc-page .hc-vs .pc-score { font-size: 1.125rem; }
+  #app #content .pc-page .pc-context { margin-block-start: 8px; font-size: .75rem; }
+  #app #content .pc-page .pc-context > summary span { margin-inline-start: 8px; }
+  #app #content .pc-page .pc-vs-table :is(th, td) { padding-block: 10px; }
+  #app #content .pc-page select, #app #content .pc-page input { font-size: 1rem !important; }
+  #app #content .pc-page .pc-page-head p { display: none; }
+  #app #content .pc-page .hc-card-head { padding-block: 0 8px !important; }
+  #app #content .pc-page .hc-card-heading > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  #app #content .pc-page .hc-card-title { margin: 0; font-size: var(--fs-1) !important; font-weight: 400; }
+}
+
+#app #content .pc-page .pc-value-number { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+#app #content .pc-page .pc-vs-table th { white-space: normal !important; overflow-wrap: anywhere; }
+#app #content .pc-page .pc-vs-val { max-inline-size: 100%; }
+#app #content .pc-page .pc-chart-values { margin-block-start: 12px; font-size: var(--fs-1); }
+#app #content .pc-page .pc-chart-values > summary { min-block-size: 40px; padding-block: 10px; cursor: pointer; color: var(--accent); }
+#app #content .pc-page .pc-chart-table { inline-size: 100%; border-collapse: collapse; }
+#app #content .pc-page .pc-chart-table :is(th, td) { padding: 10px 12px; font-size: var(--fs-1); white-space: normal; border-block-end: 1px solid var(--line); text-align: start; line-height: 1.7; }
+#app #content .pc-page .pc-chart-table th { font-weight: 500; }
+#app #content .pc-page .pc-chart-table a { white-space: nowrap; text-underline-offset: 3px; }

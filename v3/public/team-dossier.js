@@ -11,8 +11,9 @@
    历史图表函数保留在下方，当前页面只调用 v9 的新图元。
    ============================================================ */
 import { renderHeroPoolCross } from './biggame-insight.js';
+import { renderCompStyle } from './team-comp-style.js?v=20261128compstyle1';
 import {
-  RESPONSE_PHASES, buildFingerprint, buildConditional, filterByCondition, resultOf, roundsOf, trajectoryOf,
+  buildFingerprint, filterByCondition, resultOf, roundsOf,
 } from './team-bp-fingerprint.js';
 import { glyph } from './ui-icons.js';
 
@@ -80,7 +81,6 @@ export function createTeamDossier(h) {
     poolHero: 'all', poolHeroLane: '对抗路',
     responseBan: '', responsePick: '',
     bpPhase: 'overview', bpCondition: null,
-    responsePhase: 'p1-r2', responseSource: '', responseOutcome: 'all',
     section: 'tp-overview',
   };
   let model = null;
@@ -1241,7 +1241,7 @@ export function createTeamDossier(h) {
   /* ── BP 2.0（2026-11-22）：三个直接改变 ban / pick 的分析 ─────────
      1) 英雄优先级象限：他们愿不愿意选 × 拿到后赢不赢；
      2) 赢/输局 BP 指纹：赢的局和输的局，首抢 / 一 ban / 阵容结构差在哪；
-     3) 条件响应：我们 ban X 后，他们一抢什么、二抢什么。
+     3) 被 ban 后拿谁：我们 ban X 后，他们一抢什么、二抢什么。
      三块都只消费当前筛选后的局，样本量写在卡头。 */
   const bpOrdered = (game) => game?.draft?.ordered?.enemy || {pick: [], ban: []};
   const bpDraft = (games) => games.filter((game) => game.draft?.known
@@ -1350,14 +1350,24 @@ export function createTeamDossier(h) {
   const bpConditionLabel = (condition) => {
     if (!condition) return '';
     const names = {
-      firstPickLane: 'P1 首抢分路', firstPickHero: 'P1 首抢英雄', firstPickType: 'P1 首抢类型',
-      firstBanLane: '对方 R1 Ban 分路', ownFirstBanLane: '我方 R1 Ban 分路', ownBan2Lane: '我方 R2 Ban 分路', targetKind: 'R2 Ban 针对',
-      secondPickLane: 'P2 补位分路', secondPickHero: 'P2 补位英雄', core: '核心数', noFront: '无前排',
+      firstPickLane: '对方一抢分路', firstPickHero: '对方一抢英雄', firstPickType: '对方一抢类型',
+      firstBanLane: '对方一ban 分路', firstBanHero: '对方一ban 英雄',
+      ownFirstBanLane: '我方一ban 分路', ownFirstBanHero: '我方一ban 英雄',
+      ownFirstPickLane: '我方一抢分路', ownFirstPickHero: '我方一抢英雄',
+      ownBan2Lane: '我方二ban 分路', enemyBan2Lane: '对方二ban 分路', targetKind: '我方二ban 依据',
+      secondPickLane: '对方二抢分路', secondPickHero: '对方二抢英雄',
+      ownSecondPickLane: '我方二抢分路', ownSecondPickHero: '我方二抢英雄',
+      core: '核心数', noFront: '无前排',
     };
     if (condition.type === 'noFront') return '无前排';
+    if (condition.type === 'hand') {
+      const [hand, field, value] = String(condition.value || '').split('|');
+      const fieldName = { hero: '英雄', lane: '分路', archetype: '类型' }[field] || field;
+      return `第 ${hand} 手 ${fieldName} · ${value}`;
+    }
     const targets = {
       hero: '已亮英雄', laneType: '同路同型', lane: '同路针对', archetype: '同类型针对',
-      core: '核心位针对', front: '前排型针对', other: '其他', unknown: '首轮未知',
+      core: '核心位针对', front: '前排型针对', other: '其他', unknown: '一抢未知',
     };
     const value = condition.type === 'targetKind' ? (targets[condition.value] || condition.value) : condition.value;
     return `${names[condition.type] || condition.type} · ${value}`;
@@ -1369,7 +1379,7 @@ export function createTeamDossier(h) {
     if (!list.length) return '<p class="tp-lack">当前条件下没有记录。</p>';
     const total = (rows || []).reduce((sum, row) => sum + row.count, 0) || 1;
     return `<div class="tp-bp-distribution">${list.map((row) => {
-      const condition = { type, value: row.key };
+      const condition = opts.conditionOf ? opts.conditionOf(row) : { type, value: row.key };
       const display = opts.display ? opts.display(row) : row.key;
       const face = opts.heroes && row.hero ? portrait(row.hero, 'is-face') : '';
       const tone = opts.lanes && row.lane ? `<i style="background:${colorOfKey(row.lane)}"></i>` : '';
@@ -1386,17 +1396,21 @@ export function createTeamDossier(h) {
     <header><h5>${title}</h5>${meta ? `<span>${meta}</span>` : ''}</header>${body}
   </section>`;
   const bpAvg = (value) => has(value) ? value.toFixed(1) : '—';
+  /* 每一手单独成组：18 手逐手看，绝不再把第 1 手和第 3 手混成一条分布。
+     同一手谁在行动会随蓝红方变化，组头把对方/我方的局数如实写出来。 */
+  const bpHandGroups = (data, hands, key, field, label, opts = {}) => hands.map((hand) => {
+    const entry = data.hands[hand - 1];
+    const meta = `对方 ${entry.sides.enemy || 0} / 我方 ${entry.sides.own || 0}`;
+    return bpGroup(`第 ${hand} 手 · ${entry.action === 'ban' ? 'ban' : 'pick'} · ${label}`,
+      bpDistribution(entry[key], 'hand', `第 ${hand} 手 ${label}`, {
+        ...opts, conditionOf: (row) => ({ type: 'hand', value: `${hand}|${field}|${row.key}` }),
+      }), meta);
+  }).join('');
   const bpPhaseBody = (data, phase) => {
-    if (phase === 'round1') return `
-      ${bpGroup('对方 P1 首抢英雄', bpDistribution(data.firstPickHeroes, 'firstPickHero', 'P1 首抢英雄', { heroes: true }))}
-      ${bpGroup('P1 首抢分路', bpDistribution(data.firstPickLanes, 'firstPickLane', 'P1 首抢分路', { lanes: true }))}
-      ${bpGroup('对方 R1 一 Ban 分路', bpDistribution(data.firstBanLanes, 'firstBanLane', '对方 R1 一 Ban', { lanes: true }))}`;
-    if (phase === 'round2') return `
-      ${bpGroup('我方 R2 Ban 的针对类型', bpDistribution(data.targetKinds, 'targetKind', 'R2 Ban 针对', {
-        display: (row) => row.label, unit: '次',
-      }), '同路同型 / 同路 / 同类型 / 核心 / 前排')}
-      ${bpGroup('我方 R2 Ban 分路', bpDistribution(data.ownBan2Lanes, 'ownBan2Lane', 'R2 Ban', { lanes: true }))}
-      ${bpGroup('对方 P2 补位英雄', bpDistribution(data.secondPickHeroes, 'secondPickHero', 'P2 补位英雄', { heroes: true }))}`;
+    if (phase === 'ban1') return bpHandGroups(data, [1, 2, 3, 4], 'heroes', 'hero', 'ban 英雄', { heroes: true, lanes: true, limit: 5 });
+    if (phase === 'pick1') return bpHandGroups(data, [5, 6, 7, 8, 9, 10], 'heroes', 'hero', 'pick 英雄', { heroes: true, lanes: true, limit: 5 });
+    if (phase === 'ban2') return bpHandGroups(data, [11, 12, 13, 14], 'heroes', 'hero', 'ban 英雄', { heroes: true, lanes: true, limit: 5 });
+    if (phase === 'pick2') return bpHandGroups(data, [15, 16, 17, 18], 'heroes', 'hero', 'pick 英雄', { heroes: true, lanes: true, limit: 5 });
     if (phase === 'structure') {
       const structure = data.structure;
       const noFront = { type: 'noFront', value: true };
@@ -1413,25 +1427,39 @@ export function createTeamDossier(h) {
         </div>`, `${structure.known} 局有结构`)}
       </div>`;
     }
-    const first = data.firstPickLanes[0];
-    const target = data.targetKinds[0];
+    const at = (hand) => data.hands[hand - 1]?.heroes[0];
+    const h1 = at(1), h5 = at(5), h11 = at(11), h16 = at(16);
     return `<div class="tp-bp-kpis">
-      <span><b>${first ? esc(first.key) : '—'}</b><small>P1 首抢${first ? ` · ${Math.round(first.share)}%` : ''}</small></span>
-      <span><b>${target ? esc(target.label) : '—'}</b><small>R2 主要针对${target ? ` · ${target.count} 次` : ''}</small></span>
-      <span><b>${bpAvg(data.structure.avgCores)}</b><small>平均核心</small></span>
-      <span><b>${bpPct(data.structure.noFrontRate)}</b><small>无前排率</small></span>
+      <span><b>${h1 ? esc(h1.hero) : '—'}</b><small>第 1 手 · ban</small></span>
+      <span><b>${h5 ? esc(h5.hero) : '—'}</b><small>第 5 手 · pick</small></span>
+      <span><b>${h11 ? esc(h11.hero) : '—'}</b><small>第 11 手 · ban</small></span>
+      <span><b>${h16 ? esc(h16.hero) : '—'}</b><small>第 16 手 · pick</small></span>
+      <span><b>${bpAvg(data.structure.avgCores)}</b><small>最终阵容 · 平均核心</small></span>
+      <span><b>${bpPct(data.structure.noFrontRate)}</b><small>最终阵容 · 无前排率</small></span>
     </div>
-    ${bpGroup('对方 P1 首抢英雄', bpDistribution(data.firstPickHeroes, 'firstPickHero', 'P1 首抢英雄', { heroes: true, limit: 4 }))}
-    ${bpGroup('R2 Ban 针对类型', bpDistribution(data.targetKinds, 'targetKind', 'R2 Ban 针对', { display: (row) => row.label, unit: '次', limit: 4 }))}`;
+    ${bpGroup('第 1 手 ban 英雄', bpDistribution(data.hands[0].heroes, 'hand', '第 1 手 ban', {
+      heroes: true, lanes: true, limit: 4, conditionOf: (row) => ({ type: 'hand', value: `1|hero|${row.key}` }),
+    }), '每手单独统计')}
+    ${bpGroup('第 5 手 pick 英雄', bpDistribution(data.hands[4].heroes, 'hand', '第 5 手 pick', {
+      heroes: true, lanes: true, limit: 4, conditionOf: (row) => ({ type: 'hand', value: `5|hero|${row.key}` }),
+    }), '每手单独统计')}`;
   };
   function bpFingerprintLabCard(games) {
     const scoped = filterByCondition(games, state.bpCondition);
     const data = buildFingerprint(scoped);
-    if (!data.known.length) return card('BP 指纹 · 两轮决策路径', '', lack(
+    if (!data.known.length) return card('BP 指纹 · 按 BP 顺序', '', lack(
       state.bpCondition ? '当前条件下没有可用 BP 手序。' : '这批局没有可用的 BP 手序。'), 'is-bp-card');
-    const phases = [['overview', '总览'], ['round1', '第一轮'], ['round2', '第二轮'], ['structure', '阵容结果']];
-    const tabs = `<div class="tp-bp-phasebar" role="group" aria-label="BP 指纹阶段">${phases.map(([key, label]) =>
-      `<button type="button" data-tp-filter="bpPhase" data-tp-value="${key}" aria-pressed="${state.bpPhase === key}">${label}</button>`).join('')}</div>`;
+    const phases = [
+      ['overview', '总览', '全部步骤'],
+      ['ban1', '一ban', '开局先禁人'],
+      ['pick1', '一抢', '第一次选人'],
+      ['ban2', '二ban', '看完一抢后再禁'],
+      ['pick2', '二抢', '最后一次选人'],
+      ['structure', '最终阵容', '几核 / 前排 / 控制'],
+    ];
+    const tabs = `<div class="tp-bp-flow"><b>BP 顺序</b><span>一ban → 一抢 → 二ban → 二抢 → 最终阵容</span></div>
+      <div class="tp-bp-phasebar" role="group" aria-label="BP 指纹阶段">${phases.map(([key, label, hint]) =>
+      `<button type="button" data-tp-filter="bpPhase" data-tp-value="${key}" aria-pressed="${state.bpPhase === key}" title="${hint}">${label}</button>`).join('')}</div>`;
     const conditionBar = state.bpCondition ? `<div class="tp-bp-condition">
       <span>当前条件：<b>${esc(bpConditionLabel(state.bpCondition))}</b></span>
       <button type="button" data-tp-filter="bpCondition" data-tp-value="none">清除条件</button>
@@ -1442,71 +1470,11 @@ export function createTeamDossier(h) {
     </section>`;
     const coreDelta = has(data.winData.structure.avgCores) && has(data.lossData.structure.avgCores)
       ? data.winData.structure.avgCores - data.lossData.structure.avgCores : null;
-    return card('BP 指纹 · 两轮决策路径', `${fmt(data.known.length)} 局有手序 · 赢 ${fmt(data.win.length)} / 输 ${fmt(data.loss.length)}${data.unknown.length ? ` / 未知 ${fmt(data.unknown.length)}` : ''}`, `
+    return card('BP 指纹 · 按 BP 顺序', `${fmt(data.known.length)} 局有手序 · 完整 18 手 ${fmt(data.full)} 局 · 赢 ${fmt(data.win.length)} / 输 ${fmt(data.loss.length)}${data.unknown.length ? ` / 未知 ${fmt(data.unknown.length)}` : ''}`, `
       ${tabs}${conditionBar}
       <div class="tp-bp-insight"><b>结构差异</b><span>赢局平均 ${bpAvg(data.winData.structure.avgCores)} 核 · 输局 ${bpAvg(data.lossData.structure.avgCores)} 核${has(coreDelta) ? ` · 差 ${coreDelta >= 0 ? '+' : ''}${coreDelta.toFixed(1)}` : ''}</span></div>
       <div class="tp-bp-panels">${panel('win', '对手赢局', data.win, data.winData)}${panel('loss', '对手输局', data.loss, data.lossData)}</div>
-      <p class="tp-read">点击度量同步筛选左右两栏；小按钮下钻到具体对局。${data.assumed ? `${fmt(data.assumed)} 局顺序按赛制还原；` : ''}${data.parallel ? `${fmt(data.parallel)} 局含同时 Ban，不解释先后；` : ''}历史关联不是因果。</p>`, 'is-fingerprint is-bp-card');
-  }
-
-  /* ── 3. 条件响应：按真实两轮 BP 顺序 ─────────────────────────── */
-  const bpTrajectory = (games) => {
-    if (!games.length) return '<p class="tp-lack">没有可展开的逐局手序。</p>';
-    const phaseName = { ban1: 'R1 Ban', pick1: 'P1', ban2: 'R2 Ban', pick2: 'P2', ban: '同时 Ban', pick: 'Pick', decider: '盲选' };
-    return `<div class="tp-bp-trajectory-list">${games.map((game) => {
-      const result = resultOf(game);
-      const tracks = trajectoryOf(game);
-      return `<article class="tp-bp-trajectory-row">
-        <header><b>${esc(game.day || game.start || '—')}</b><span class="is-${result || 'unknown'}">${result === 'win' ? '对手胜' : result === 'loss' ? '对手负' : '结果未知'}</span>${bpDrill([game], 'BP 逐局轨迹')}</header>
-        <div class="tp-bp-tracks">${tracks.map((track) => `<section class="tp-bp-track">
-          <h5>${phaseName[track.phase] || track.phase}</h5>
-          <div>${track.events.map((event) => `<span class="tp-bp-event is-${event.side}" title="${esc(`${event.side === 'own' ? '我方' : '对方'} · ${event.hero}`)}">
-            ${portrait(event.hero, 'is-face')}<small>${event.side === 'own' ? '我' : '敌'}</small>
-          </span>`).join('')}</div>
-        </section>`).join('')}</div>
-      </article>`;
-    }).join('')}</div>`;
-  };
-  function bpResponseLabCard(games) {
-    const phaseKey = RESPONSE_PHASES[state.responsePhase] ? state.responsePhase : 'p1-r2';
-    const phase = RESPONSE_PHASES[phaseKey];
-    const scoped = state.responseOutcome === 'all' ? games : games.filter((game) => resultOf(game) === state.responseOutcome);
-    const data = buildConditional(scoped, phaseKey);
-    if (!data.rows.length) return card('条件响应 · 真实 BP 顺序', '', lack('当前范围没有可分析的两轮手序；同时 Ban / 盲选不会强行拆轮。'), 'is-bp-card');
-    if (!data.rows.some((row) => row.key === state.responseSource)) state.responseSource = data.rows[0].key;
-    const row = data.rows.find((item) => item.key === state.responseSource) || data.rows[0];
-    const phaseTabs = `<div class="tp-bp-phasebar" role="group" aria-label="条件响应阶段">${Object.entries(RESPONSE_PHASES).map(([key, item]) =>
-      `<button type="button" data-tp-filter="responsePhase" data-tp-value="${key}" aria-pressed="${phaseKey === key}">${item.label} · ${key === 'r1-p1' ? 'Ban→P1' : key === 'p1-r2' ? 'P1→Ban' : 'Ban→P2'}</button>`).join('')}</div>`;
-    const outcomes = `<div class="tp-bp-phasebar is-compact" role="group" aria-label="条件响应胜负范围">${[['all', '全部'], ['win', '只看赢局'], ['loss', '只看输局']].map(([key, label]) =>
-      `<button type="button" data-tp-filter="responseOutcome" data-tp-value="${key}" aria-pressed="${state.responseOutcome === key}">${label}</button>`).join('')}</div>`;
-    const sources = data.rows.map((item) => `<button type="button" class="tp-rsp-node is-source${item.key === row.key ? ' is-on' : ''}" data-tp-filter="responseSource" data-tp-value="${esc(item.key)}" aria-pressed="${item.key === row.key}">
-      <span class="tp-rsp-face">${portrait(item.hero, 'is-face')}</span>
-      <span class="tp-rsp-copy"><b>${esc(item.hero)}</b><small>${esc([item.lane, item.archetype].filter(Boolean).join(' · ') || '类型未标注')}</small></span>
-      <em>${fmt(item.games)} 局</em>
-    </button>`).join('');
-    const responseTotal = row.responses.reduce((sum, item) => sum + item.count, 0) || 1;
-    const responses = row.responses.length ? row.responses.map((item) => `<div class="tp-rsp-response">
-      <div><b>${esc(item.label)}</b><small>${fmt(item.count)} 次 · ${Math.round(item.count / responseTotal * 100)}%</small></div>
-      <span class="tp-rsp-share"><i style="width:${Math.max(3, item.count / responseTotal * 100).toFixed(1)}%"></i></span>
-      ${bpDrill(item.list, `${phase.source} ${row.hero} · ${item.label}`)}
-    </div>`).join('') : '<p class="tp-lack">没有后续响应记录。</p>';
-    const nextTotal = row.next.reduce((sum, item) => sum + item.count, 0) || 1;
-    const next = row.next.length ? row.next.map((item) => `<div class="tp-rsp-response is-pick">
-      <div>${portrait(item.hero, 'is-face')}<span><b>${esc(item.hero)}</b><small>${fmt(item.count)} 次 · ${Math.round(item.count / nextTotal * 100)}%</small></span></div>
-      ${bpDrill(item.list, `${phase.source} ${row.hero} · ${phase.next} ${item.hero}`)}
-    </div>`).join('') : '<p class="tp-lack">没有下一阶段选择。</p>';
-    return card('条件响应 · 真实 BP 顺序', `${fmt(data.known.length)} 局 · ${phase.source} → ${phase.response} → ${phase.next}`, `
-      ${phaseTabs}${outcomes}
-      <div class="tp-rsp">
-        <div class="tp-rsp-col is-ban"><div class="tp-rsp-head"><span>${phase.source}</span><small>候选 ${fmt(data.rows.length)}</small></div><div class="tp-rsp-list is-ban">${sources}</div></div>
-        <span class="tp-rsp-arrow" aria-hidden="true">→</span>
-        <div class="tp-rsp-col"><div class="tp-rsp-head"><span>${phase.response}</span><small>${fmt(row.games)} 局</small></div><div class="tp-rsp-list">${responses}</div></div>
-        <span class="tp-rsp-arrow" aria-hidden="true">→</span>
-        <div class="tp-rsp-col"><div class="tp-rsp-head"><span>${phase.next}</span><small>基于 ${esc(row.hero)}</small></div><div class="tp-rsp-list">${next}</div></div>
-      </div>
-      <div class="tp-rsp-foot"><span>当前路径覆盖 <b>${fmt(row.games)} 局</b>，对手胜 <b>${fmt(row.wins)}</b> 局。${row.games < 3 ? '样本少，只作观察。' : '每层都是历史条件频率，不是预测。'}</span>${bpDrill(row.list, `${phase.source} · ${row.hero}`)}</div>
-      <details class="tp-bp-trajectory"><summary>逐局轨迹 · 查看真实四阶段事件</summary>${bpTrajectory(row.list)}</details>
-      <p class="tp-read">第二轮 Ban 针对口径：同路同型优先，其次同路、同类型、核心位、前排型；没有首轮信息时单列“首轮未知”。</p>`, 'is-bp-card');
+      <p class="tp-read">18 手逐手单独统计，每一手不和其他手混算。同一手由我方还是对方执行会随蓝红方变化，组头写成对方 / 我方各自的局数。点行按同一手筛选下钻；小按钮看具体对局。${data.assumed ? `${fmt(data.assumed)} 局顺序按赛制还原；` : ''}${data.parallel ? `${fmt(data.parallel)} 局含同时 Ban，不解释先后；` : ''}历史关联不是因果。</p>`, 'is-fingerprint is-bp-card');
   }
 
   /* ── 战队标签 ─────────────────────────────────────────────────── */
@@ -1530,21 +1498,24 @@ export function createTeamDossier(h) {
   /* ── 头部 ─────────────────────────────────────────────────────── */
   function headBlock(view) {
     const { meta, oppName, matches, avgDuration, oppRate } = view;
-    const thin = matches < 3;
+    const games = activeGames(view);
+    const decided = games.filter((game) => game.opponentWin === true || game.opponentWin === false);
+    const losses = decided.filter((game) => game.opponentWin === true).length;
+    const range = state.days === 'all' ? '全部时间' : state.days === 'custom' ? `${state.from || '起'} ~ ${state.to || '止'}` : `近 ${state.days} 天`;
+    const bo = state.bo === 'all' ? '全部赛制' : state.bo === 'none' ? '未登记赛制' : `BO${state.bo}`;
     const facts = [
-      ['交手', `${fmt(matches)} 局`],
-      ['本队战绩', `${fmt(meta.wins)} 胜 ${fmt(meta.losses)} 负`],
-      ['对手胜率', pct(oppRate)],
-      ['场均时长', time(avgDuration)],
-      ['最近交手', text(meta.lastSeen)],
+      ['当前样本', `${fmt(games.length)} 局`],
+      ['本队战绩', `${fmt(decided.length - losses)} 胜 ${fmt(losses)} 负${games.length > decided.length ? ` · ${fmt(games.length - decided.length)} 未定` : ''}`],
+      ['对手胜率', pct(decided.length ? losses / decided.length * 100 : null)],
+      ['场均时长', time(mean(games.map((game) => game.duration).filter((value) => has(value) && value > 0)))],
+      ['当前范围', `${range} · ${bo}`],
     ];
-    if (thin) facts[2][0] = '对手胜率（单局）';
     const stamp = new Date().toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit', hour12: false});
     return `<header class="tp-head">
       <div class="tp-head-bar">
         <a class="tp-back" href="#teams">${glyph('home', { size: 18 })}战队分析</a>
+        <span class="tp-updated">本页读取 ${esc(stamp)}</span>
         <div class="tp-head-actions">
-          <span class="tp-updated">本页读取 ${esc(stamp)}</span>
           <button type="button" class="tp-btn" data-team-rename="${esc(view.t.id)}" data-team-label="${esc(view.t.displayName)}">${glyph('edit', { size: 18 })}${meta.named ? '改名' : '命名'}</button>
           <button type="button" class="tp-btn" data-tp-copy data-tp-summary="__TP_SUMMARY__">${glyph('export', { size: 18 })}复制摘要</button>
           <button type="button" class="tp-btn tp-refresh" data-tp-refresh>${glyph('refresh', { size: 18 })}刷新</button>
@@ -1558,7 +1529,8 @@ export function createTeamDossier(h) {
         </div>
         <div class="tp-tags" data-tp-head-tags>${headTagChips(view)}</div>
       </div>
-      <dl class="tp-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${value}</dd></div>`).join('')}</dl>
+      <dl class="tp-facts" aria-label="当前筛选汇总">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${value}</dd></div>`).join('')}</dl>
+      <details class="tp-history"><summary>历史共 ${fmt(matches)} 局 · 最近交手 ${text(meta.lastSeen)}</summary><p>历史本队战绩 ${fmt(meta.wins)} 胜 ${fmt(meta.losses)} 负 · 对手胜率 ${pct(oppRate)} · 场均时长 ${time(avgDuration)}。历史汇总不随当前筛选变化。</p></details>
     </header>`;
   }
 
@@ -1587,7 +1559,7 @@ export function createTeamDossier(h) {
         <label class="tp-miniselect"><span>时间</span><select data-tp-select="days">${WINDOWS.map(([value, label]) => `<option value="${value}"${state.days === value ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
         ${state.days === 'custom' ? `<span class="tp-customdates"><input type="date" data-tp-date="from" value="${esc(state.from ? `2026-${state.from}` : '')}" aria-label="起始日期"><em>→</em><input type="date" data-tp-date="to" value="${esc(state.to ? `2026-${state.to}` : '')}" aria-label="结束日期"></span>` : ''}
         <label class="tp-miniselect"><span>赛制</span><select data-tp-select="bo">${BO_OPTIONS.map(([value]) => `<option value="${value}"${state.bo === value ? ' selected' : ''}>${esc(value === 'all' ? '全部赛制' : value === 'none' ? '未登记' : `BO${value}`)}</option>`).join('')}</select></label>
-        <span class="tp-tabscope">${fmt(live)} / ${fmt(total)} 局</span>
+        <span class="tp-tabscope" role="status" aria-live="polite"><b>当前 ${fmt(live)} 局</b><small>历史共 ${fmt(total)} 局</small></span>
       </div>
     </nav>`;
   }
@@ -1601,9 +1573,11 @@ export function createTeamDossier(h) {
   function bodyHtml(view, games) {
     resetGameRegistry();
     const known = draftGames(games);
-    const section01 = section('tp-overview', '01', '样本与整体', '三个能跨队比的数，带环比；口径取当前筛选内的对局。', `${fmt(games.length)} 局`, `${noteCard()}${baseBoard(games)}`);
-    const section02 = section('tp-bp', '02', 'BP', '英雄优先级、两轮输赢指纹与真实顺序条件响应。<span class="hb-fresh" data-freshness></span>', `${fmt(known.length)} 局有手序`, bpPriorityCard(games) + bpFingerprintLabCard(games) + bpResponseLabCard(games) + poolCard(games));
-    const section03 = section('tp-comp', '03', '阵容与风格', '边野怎么搭、几核、五路类型。', `${fmt(games.length)} 局`, styleCard(games) + `<div class="tp-grid is-2">${coreCard(games)}${laneTypeCard(games)}</div>`);
+    const section01 = section('tp-overview', '01', '样本与整体', '三个能跨队比的数，带环比；口径取当前筛选内的对局。', `${fmt(games.length)} 局`, `${baseBoard(games)}${noteCard()}`);
+    const section02 = section('tp-bp', '02', 'BP', '英雄优先级、按 BP 顺序的赢输指纹。<span class="hb-fresh" data-freshness></span>', `${fmt(known.length)} 局有手序`, bpPriorityCard(games) + bpFingerprintLabCard(games) + poolCard(games));
+    const section03 = section('tp-comp', '03', '阵容与风格', '主力阵容、风格画像与边野搭配。', `${fmt(games.length)} 局`, renderCompStyle(games, {
+      esc, fmt, pct, card, lack, gamesAttr, heroChip, dataTable, coreCard, laneTypeCard,
+    }));
     /* 04 英雄池：只留双方英雄池交叉；常选 / 常 ban 与 ban 后替补移到 BP。
        顶部筛条与标签页已经写明节名和局数，本节不再重复标题、副标题与复制按钮。 */
     const section04 = section('tp-pool', '04', '', '', '', poolCrossCard(games));
@@ -1717,10 +1691,25 @@ export function createTeamDossier(h) {
   function repaint(root) {
     if (!root || !model) return;
     const games = activeGames(model);
+    const oldHead = root.querySelector('.tp-head');
+    if (oldHead) {
+      const holder = document.createElement('template'); holder.innerHTML = headBlock(model);
+      const next = holder.content.firstElementChild;
+      if (oldHead.querySelector('.tp-facts')?.textContent !== next.querySelector('.tp-facts')?.textContent) {
+        const updated = oldHead.querySelector('.tp-updated');
+        if (updated) next.querySelector('.tp-updated')?.replaceWith(updated);
+        const history = next.querySelector('.tp-history');
+        if (history) history.open = Boolean(oldHead.querySelector('.tp-history')?.open);
+        oldHead.replaceWith(next);
+      }
+    }
+    const active = root.contains(document.activeElement) ? document.activeElement : null;
+    const focusAttr = active && [...active.attributes].find((attr) => /^(data-tp-select|data-tp-date)$/.test(attr.name));
     const holder = root.querySelector('[data-tp-analysis]');
     if (holder) holder.innerHTML = bodyHtml(model, games);
     const nav = root.querySelector('.tp-tabs');
     if (nav) nav.outerHTML = tabsBar();
+    if (focusAttr) requestAnimationFrame(() => root.querySelector(`[${focusAttr.name}="${CSS.escape(focusAttr.value)}"]`)?.focus({ preventScroll: true }));
     const copy = root.querySelector('[data-tp-copy]');
     if (copy) copy.dataset.tpSummary = summary(model, games);
     const sync = (selector, active) => root.querySelectorAll(selector).forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.tpValue === active)));
@@ -1750,9 +1739,12 @@ export function createTeamDossier(h) {
     const nav = page.querySelector('.tp-tabs');
     const anchor = page.querySelector('[data-tp-analysis]');
     if (nav && anchor) {
-      const stickyTop = parseFloat(getComputedStyle(nav).top) || 0;
-      const top = anchor.getBoundingClientRect().top + window.scrollY - stickyTop - nav.getBoundingClientRect().height - 10;
-      window.scrollTo({top: Math.max(0, top), behavior: 'smooth'});
+      const navStyle = getComputedStyle(nav);
+      const headerHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 56;
+      const offset = navStyle.position === 'sticky'
+        ? (parseFloat(navStyle.top) || 0) + nav.getBoundingClientRect().height : headerHeight;
+      const top = anchor.getBoundingClientRect().top + window.scrollY - offset - 10;
+      window.scrollTo({top: Math.max(0, top), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
     }
   }
 
@@ -1763,9 +1755,6 @@ export function createTeamDossier(h) {
       state.responsePick = '';
       state.bpPhase = 'overview';
       state.bpCondition = null;
-      state.responsePhase = 'p1-r2';
-      state.responseSource = '';
-      state.responseOutcome = 'all';
     } else if (name === 'days') {
       state.days = value;
       if (value === 'custom' && !state.from) {
@@ -1782,12 +1771,7 @@ export function createTeamDossier(h) {
           state.bpCondition = parsed && typeof parsed.type === 'string' ? parsed : null;
         } catch { state.bpCondition = null; }
       }
-    } else if (name === 'responsePhase') {
-      if (RESPONSE_PHASES[value]) state.responsePhase = value;
-      state.responseSource = '';
-    } else if (name === 'responseOutcome') {
-      if (['all', 'win', 'loss'].includes(value)) state.responseOutcome = value;
-    } else if (['poolHero', 'poolHeroLane', 'responseBan', 'responsePick', 'responseSource', 'bpPhase'].includes(name)) {
+    } else if (['poolHero', 'poolHeroLane', 'responseBan', 'responsePick', 'bpPhase'].includes(name)) {
       state[name] = value;
       if (name === 'responseBan') state.responsePick = '';
     } else if (name === 'from' || name === 'to') {

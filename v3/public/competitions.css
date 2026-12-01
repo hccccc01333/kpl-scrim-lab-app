@@ -710,15 +710,7 @@
   font-weight: 700 !important;
   letter-spacing: .14em !important;
 }
-#app #content .comp-page .comp-lead-row h1 {
-  padding-block-end: 0 !important;
-  background-image: none !important;
-  color: var(--cp-ink) !important;
-  font-size: clamp(2rem, 2.7vw, 2.65rem) !important;
-  font-weight: 750 !important;
-  line-height: 1.15 !important;
-  letter-spacing: -.035em !important;
-}
+/* H1 的字号/字重/字距由 page-header.css 的版面契约统一，这里不再覆盖。 */
 #app #content .comp-page .comp-lead-sub {
   margin: 8px 0 0 !important;
   color: var(--cp-muted) !important;
@@ -734,12 +726,12 @@
   font-weight: 650 !important;
 }
 #app #content .comp-page .comp-lead-actions .primary {
-  border-color: var(--cp-ink) !important;
-  background: var(--cp-ink) !important;
+  border-color: var(--accent) !important;
+  background: var(--accent) !important;
   color: var(--cp-surface) !important;
 }
 #app #content .comp-page .comp-lead-actions .primary:hover {
-  background: color-mix(in srgb, var(--cp-ink) 86%, var(--cp-surface)) !important;
+  background: var(--accent-hover) !important;
 }
 #app #content .comp-page .comp-summary {
   display: flex;
@@ -821,9 +813,7 @@
 #app #content .comp-page .comp-section-title {
   gap: 10px !important;
   color: var(--cp-ink) !important;
-  font-size: 19px !important;
-  font-weight: 700 !important;
-  letter-spacing: -.015em !important;
+  /* 字号/字重由 page-header.css 的二级标题阶梯统一。 */
 }
 #app #content .comp-page .comp-section-index {
   padding-inline-end: 10px;
@@ -846,7 +836,8 @@
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
-  min-inline-size: min(100%, 430px) !important;
+  min-inline-size: 0 !important;
+  flex: 0 0 auto;
   margin-inline-start: auto !important;
 }
 #app #content .comp-page .comp-carousel-actions .control {
@@ -920,6 +911,9 @@
   gap: 8px 10px !important;
   padding: 20px 62px 0 20px !important;
 }
+/* 标题独占一行，状态与「当前赛事」徽章共享第二行：
+   有没有当前赛事徽章，卡片头和正文都在同一 y 起，不会互相错位。 */
+#app #content .comp-page .comp-card-head h3 { flex: 1 0 100%; }
 #app #content .comp-page .comp-card-head h3 {
   max-inline-size: 100%;
   color: var(--cp-ink) !important;
@@ -997,8 +991,8 @@
   font-weight: 600 !important;
 }
 #app #content .comp-page .comp-card-actions .primary {
-  border-color: var(--cp-ink) !important;
-  background: var(--cp-ink) !important;
+  border-color: var(--accent) !important;
+  background: var(--accent) !important;
   color: var(--cp-surface) !important;
 }
 #app #content .comp-page .comp-card-actions [data-comp-select]:disabled {

@@ -85,7 +85,6 @@ export function createBigGamePage(h) {
   };
   const state = {
     allSeries: [], attention: [], rulesets: [], latestDate: '',
-    navSeries: [], navLoaded: false,
     loaded: false, loading: false, error: '',
     detailId: '', detail: null, detailLoading: false, detailError: '',
     comboPool: undefined, rulesCounters: undefined, rulesCombos: undefined,
@@ -313,29 +312,6 @@ export function createBigGamePage(h) {
       paint(detailHtml());
       requestAnimationFrame(updateBpSubnav);
     }
-    if (state.detail && !state.navLoaded) loadNavSeries();
-  }
-
-  async function loadNavSeries() {
-    if (state.navLoaded) return;
-    state.navLoaded = true;
-    try {
-      const response = await fetch(scopedSeriesUrl(`${API_BASE}/api/series`), { cache: 'no-store' });
-      if (!response.ok) throw new Error(`系列赛 ${response.status}`);
-      const payload = await response.json();
-      state.navSeries = (payload.series || []).slice().sort((a, b) =>
-        String(b.startAt || '').localeCompare(String(a.startAt || '')));
-      if (isCrossRoute() && detailIdOf() && state.detail) repaintDetail();
-    } catch {
-      state.navLoaded = false;
-    }
-  }
-
-  function navNeighbors(id) {
-    const list = state.navSeries || [];
-    const index = list.findIndex((item) => String(item.id) === String(id));
-    if (index < 0) return { prev: null, next: null };
-    return { prev: list[index - 1] || null, next: list[index + 1] || null };
   }
 
   /* ── 列表页 ───────────────────────────────────────────────── */
@@ -416,7 +392,8 @@ export function createBigGamePage(h) {
     return `<div class="page bgx-page">
       <header class="bgx-list-head">
         <div>
-          <h1>${esc(String(t.series))} 场已确认的大场，<em><span class="du-win">${t.seriesWins} 胜</span> <span class="du-loss">${t.seriesLosses} 负</span></em></h1>
+          <h1>大场分析</h1>
+          <p class="bgx-lede">${esc(String(t.series))} 场已确认的大场，<span class="du-win">${t.seriesWins} 胜</span> <span class="du-loss">${t.seriesLosses} 负</span></p>
         </div>
         <div class="bgx-list-kpis">
           <div class="bgx-list-kpi"><span>大场胜率</span><b>${pct100(t.seriesWinRate)}</b></div>
@@ -490,7 +467,6 @@ export function createBigGamePage(h) {
     const kpi = (label, value, sub) => `<div class="bgx-hero-kpi"><span>${esc(label)}</span><b>${value}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
     return `<header class="bgx-hero">
       <div class="bgx-hero-main">
-        <p class="bgx-eyebrow">大场分析 <i>/</i> 大场 <i>/</i> ${esc(String(series.bestOf ? `BO${series.bestOf}` : '赛制未设置'))}</p>
         <div class="bgx-hero-score">
           ${scoreHtml(us, them, us > them ? 'is-win' : them > us ? 'is-loss' : '', 'bgx-hero-digits')}
           <span class="bgx-hero-outcome"><span>${us > them ? '战胜' : them > us ? '不敌' : '对阵'}</span><b>${esc(opponentLabel(series.opponent))}</b></span>
@@ -541,14 +517,8 @@ export function createBigGamePage(h) {
     const score = data.score || series.score || { us: 0, them: 0 };
     const insight = data.insight || {};
     const back = `#biggame${scopeQuery()}`;
-    const { prev, next } = navNeighbors(series.id);
-    const dateOf = (item) => String(item?.startAt || '').slice(5);
     const detailBar = `<div class="bgx-detail-bar">
       <a class="bgx-back" href="${back}">${glyph('home', { label: '返回列表', size: 18 })} 返回大场列表</a>
-      <div class="bgx-detail-neighbors">
-        ${prev ? `<a href="#biggame/${encodeURIComponent(prev.id)}${scopeQuery()}" title="上一场：${esc(prev.opponent || '')} ${esc(String(prev.startAt || '').slice(0, 10))}">← ${esc(prev.opponent || '上一场')} ${esc(dateOf(prev))}</a>` : ''}
-        ${next ? `<a href="#biggame/${encodeURIComponent(next.id)}${scopeQuery()}" title="下一场：${esc(next.opponent || '')} ${esc(String(next.startAt || '').slice(0, 10))}">${esc(next.opponent || '下一场')} ${esc(dateOf(next))} →</a>` : ''}
-      </div>
       <div class="bgx-detail-actions">
         ${currentCompetitionId() ? `<span class="bgx-chip" title="当前赛事">${esc((() => { try { return localStorage.getItem('training-current-competition-name') || ''; } catch { return ''; } })())}</span>` : ''}
         <button type="button" class="bgx-btn control" data-bgx-copy>${glyph('export', { label: '复制链接', size: 18 })} 复制链接</button>
@@ -912,7 +882,6 @@ export function createBigGamePage(h) {
         });
         state.detailId = '';
         state.detail = null;
-        state.navLoaded = false;
         if (isCrossRoute()) {
           const id = detailIdOf();
           if (id) loadDetail(id);

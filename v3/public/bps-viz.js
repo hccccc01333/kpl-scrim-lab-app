@@ -80,7 +80,7 @@ export function createBpViz({esc, portrait, short = (value) => String(value ?? '
       && (row.decided || 0) >= minDecided && row[yKey] >= minY
       && (!onlyLane || row.lane === onlyLane));
     if (!points.length) {
-      return `<div class="bv-empty">${glyph('warning', { size: 18 })} 当前筛选下没有可绘制的英雄（需要 Ban 率、胜率与足够胜负样本）。</div>`;
+      return `<div class="bv-empty"><b>当前筛选下没有可绘制的英雄</b><p>气泡图需要完整 Ban 率与胜率、至少 ${minDecided} 局胜负样本，且胜率不低于 ${minY}%。下方明细保留原始读数。</p><button type="button" class="bps-softbtn" data-bps-chart-view="matrix">查看分路矩阵</button></div>`;
     }
     const pad = {left: 58, right: 26, top: 30, bottom: 46};
     const plotW = width - pad.left - pad.right;
@@ -120,7 +120,7 @@ export function createBpViz({esc, portrait, short = (value) => String(value ?? '
     const dots = sorted.map((p, index) => {
       const r = radius(p);
       const color = LANE_COLOR[p.lane] || LANE_COLOR.未记录;
-      return `<g class="bv-marker" data-bps-hero-card="${esc(p.hero)}" style="cursor:pointer">
+      return `<g class="bv-marker" data-bps-hero-card="${esc(p.hero)}" tabindex="0" role="button" aria-label="${esc(p.hero)}，${xKey === 'banRate' ? 'Ban' : 'Pick'} ${fmt1(p[xKey])}%，胜率 ${fmt1(p[yKey])}%，查看分析" style="cursor:pointer">
         ${markerWithIcon(p.hero, x(p[xKey]), y(p[yKey]), r, `hero-${index}`, color)}
         <title>${esc(p.hero)} · ${xKey === 'banRate' ? 'Ban' : 'Pick'} ${fmt1(p[xKey])}% · 胜率 ${fmt1(p[yKey])}% · ${p[sizeKey] || 0} 次</title>
       </g>`;

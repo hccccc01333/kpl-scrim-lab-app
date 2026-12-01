@@ -89,7 +89,8 @@ class PlayersBoardIdentityTests(unittest.TestCase):
 
         board = serve._players_board()
         enemy = {player['name']: player for player in board['players'] if player['side'] == 'enemy'}
-        for index, name in enumerate(enemy_names, 1):
+        for index in range(1, 6):
+            name = f'高校选手{index}'
             with self.subTest(name=name):
                 self.assertEqual(enemy[name]['memberId'], str(index))
                 self.assertTrue(enemy[name]['bound'])
@@ -105,11 +106,12 @@ class PlayersBoardIdentityTests(unittest.TestCase):
         self.bind_nicknames('enemy', ['同名'], ['1'])
 
         board = serve._players_board()
-        same = [player for player in board['players'] if player['name'] == '同名']
-        self.assertEqual(len(same), 2)
-        by_side = {player['side']: player for player in same}
-        self.assertEqual(by_side['own']['memberId'], 'own-1')
-        self.assertEqual(by_side['enemy']['memberId'], '1')
+        own = next(player for player in board['players']
+                   if player['side'] == 'own' and player.get('memberId') == 'own-1')
+        enemy = next(player for player in board['players']
+                     if player['side'] == 'enemy' and player.get('memberId') == '1')
+        self.assertEqual(own['name'], '本队选手')
+        self.assertEqual(enemy['name'], '高校选手1')
 
     def test_new_own_player_shows_team_without_account_mapping(self):
         """新加的本队选手只在匹配页挂了游戏名（没走命名并归队），
@@ -142,6 +144,6 @@ class PlayersBoardIdentityTests(unittest.TestCase):
 
         board = serve._players_board()
         enemy = next(player for player in board['players']
-                     if player['side'] == 'enemy' and player['name'] == '敌0')
+                     if player['side'] == 'enemy' and player['name'] == '高校选手1')
         self.assertEqual(enemy['memberId'], '1')
         self.assertTrue(enemy['bound'])

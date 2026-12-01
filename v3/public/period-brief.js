@@ -92,34 +92,39 @@ function readableError(error) {
 function barHtml(view, ctx) {
   const { icon } = ctx;
   const mode = VIEW_MODES.includes(plain(view.viewMode)) ? plain(view.viewMode) : 'all';
-  return `<div class="pbr-bar">
+  return `<details class="pbr-bar"${view.filtersOpen === false ? '' : ' open'}>
+    <summary class="pbr-filter-summary" data-pbr-filter-summary><span>${PERIOD_TEXT[view.kind] || '今日'} · ${VIEW_TEXT[mode]}视角</span><span>修改条件 ${glyph('chevron', { size: 16 })}</span></summary>
     <div class="pbr-bar-actions">
       <div class="pbr-filter-group pbr-periods" role="group" aria-label="赛训周期">
         <span class="pbr-filter-label">周期</span>
-        <div class="pbr-period-buttons">${PERIOD_ORDER.map((key) => `<button type="button" class="pbr-period" data-pbr-period="${key}" aria-pressed="${String(view.kind === key)}">${glyph('calendar', { label: PERIOD_TEXT[key], size: 18 })}${PERIOD_TEXT[key]}</button>`).join('')}</div>
+        <div class="pbr-period-buttons">${PERIOD_ORDER.map((key) => `<button type="button" class="pbr-period" data-pbr-period="${key}" aria-pressed="${String(view.kind === key)}">${PERIOD_TEXT[key]}</button>`).join('')}</div>
       </div>
       <div class="pbr-filter-group pbr-views" role="group" aria-label="视角">
         <span class="pbr-filter-label">视角</span>
         <div class="pbr-view-buttons">
-        ${VIEW_MODES.map((key) => `<button type="button" class="pbr-view" data-pbr-view-mode="${key}" aria-pressed="${String(mode === key)}">${glyph(key === 'all' ? 'chart' : key === 'fav' ? 'book' : 'clock', { label: VIEW_TEXT[key], size: 18 })}${VIEW_TEXT[key]}</button>`).join('')}
+        ${VIEW_MODES.map((key) => `<button type="button" class="pbr-view" data-pbr-view-mode="${key}" aria-pressed="${String(mode === key)}">${VIEW_TEXT[key]}</button>`).join('')}
         </div>
       </div>
       <button type="button" class="control pbr-range" data-action="filter">${icon('filter')} 数据范围</button>
     </div>
-  </div>`;
+  </details>`;
 }
 
 /* 页头只留标题。操作入口在左侧导航与各页内已有，页头再放按钮只是噪音。 */
 function titleHtml(view, ctx) {
   const { esc } = ctx;
   const period = view.data?.period || {};
-  const range = plain(period.rangeLabel);
+  const all = view.kind === 'all';
+  const range = all ? '不限日期' : plain(period.rangeLabel);
   const prev = period.prev || {};
   return `<div class="pbr-title">
     <div class="pbr-title-copy">
       <h1>赛训总览</h1>
-      ${range ? `<span class="pbr-title-range">${esc(plain(period.label) || PERIOD_TEXT[view.kind] || '')} · ${esc(range)}</span>` : ''}
-      ${prev.rangeLabel ? `<span class="pbr-title-compare">对比${esc(plain(prev.label) || '上一期')} ${esc(plain(prev.rangeLabel))}</span>` : ''}
+      ${range || prev.rangeLabel ? `<div class="pbr-title-meta">
+        ${range ? `<span class="pbr-title-range">${esc(all ? '全部历史' : plain(period.label) || PERIOD_TEXT[view.kind] || '')} · ${esc(range)}</span>` : ''}
+        ${!all && range && prev.rangeLabel ? '<span class="pbr-title-sep" aria-hidden="true">·</span>' : ''}
+        ${!all && prev.rangeLabel ? `<span class="pbr-title-compare">对比${esc(plain(prev.label) || '上一期')} ${esc(plain(prev.rangeLabel))}</span>` : ''}
+      </div>` : ''}
     </div>
   </div>`;
 }
@@ -295,36 +300,49 @@ function metricById(data, id) {
 function kpiHtml(data, ctx) {
   const { esc } = ctx;
   const summary = data.summary || {};
-  const period = data.period || {};
   const record = metricById(data, 'record');
   const winMatch = plain(summary.sentence).match(/胜率\s*([\d.]+)%/);
+  const comparisonText = (text) => {
+    const value = signedNumber(text);
+    if (value === null) return '';
+    if (value === 0) return '与上期持平';
+    return `${deltaArrow(text)} ${absDelta(text)}`.trim();
+  };
+  const sampleText = (value, sample, unit) => has(sample) && sample > 0
+    ? `${value} · ${sample} ${unit}`
+    : '';
   const delta = signedNumber(record.deltaText);
-  const versus = delta === null ? '—' : delta === 0 ? '与上期持平'
+  const versus = delta === null ? '' : delta === 0 ? '与上期持平'
     : `${delta > 0 ? '多' : '少'} ${Math.abs(delta)} 场`;
   const blocks = KPI_IDS.map((id) => {
     const metric = metricById(data, id);
     const label = plain(metric.label) || id;
     let value = plain(metric.valueText) || '—';
-    let sub = plain(metric.deltaText) || '—';
+    let sub = comparisonText(metric.deltaText);
     if (id === 'record') {
       value = value.replace(/\s+/g, '');
-      sub = `${winMatch ? `胜率 ${winMatch[1]}%` : '胜率 —'} · ${versus}`;
+      sub = [winMatch ? `胜率 ${winMatch[1]}%` : '胜率 —', versus].filter(Boolean).join(' · ');
     } else if (id === 'lead_rate') {
-      sub = `${value} · 有效 ${has(metric.sample) ? metric.sample : 0} 场 · ${deltaArrow(sub)}${absDelta(sub)}`;
-    } else {
-      sub = `${deltaArrow(sub)} ${absDelta(sub)}`;
+      sub = [sampleText(value, metric.sample, '场有效'), sub].filter(Boolean).join(' · ');
+    } else if (id === 'fight_rate') {
+      sub = [sampleText(value, metric.sample, '波'), sub].filter(Boolean).join(' · ');
+    } else if (id === 'lead_econ') {
+      sub = [has(metric.sample) && metric.sample > 0 ? `${metric.sample} 场样本` : '', sub]
+        .filter(Boolean).join(' · ');
     }
-    return `<div class="pbr-kpi">
+    const displayValue = RATE_METRIC_IDS.has(id) ? percentOnly(plain(metric.valueSub) || value) : value;
+    return `<div class="pbr-kpi" data-kpi-id="${esc(id)}">
       <span class="pbr-kpi-label">${esc(label)}</span>
-      <strong class="pbr-kpi-value">${esc(RATE_METRIC_IDS.has(id) ? percentOnly(plain(metric.valueSub) || value) : value)}</strong>
+      <strong class="pbr-kpi-value" aria-label="${esc(displayValue)}">${id === 'record' ? recordValueHtml({ valueText: value }, esc) : valueWithUnitHtml(displayValue, esc)}</strong>
       <span class="pbr-kpi-sub"${id === 'lead_rate' ? ` title="${esc(`${value} · 样本 ${metric.sample || 0} / ${metric.total || 0} 场`)}"` : ''}>${esc(sub)}</span>
     </div>`;
   }).join('');
   return `<section class="pbr-kpi-panel" aria-label="本期战况">
     <div class="pbr-section-head">
-      <div class="pbr-section-title"><span class="pbr-section-index" aria-hidden="true">01</span><h2>本期战况</h2><span class="pbr-section-chip">${glyph('clock', { label: '对比周期', size: 16 })} 对比${esc(plain(period.prev && period.prev.label) || '上一期')}</span></div>
+      <div class="pbr-section-title"><h2>本期战况</h2>${has(record.sample) ? `<span class="pbr-section-chip">战绩 ${record.sample} 局</span>` : ''}</div>
     </div>
     <div class="pbr-kpi-grid">${blocks}</div>
+    ${plain(data.coverage?.note) ? `<p class="pbr-sample-note">${esc(plain(data.coverage.note))}</p>` : ''}
   </section>`;
 }
 
@@ -374,7 +392,7 @@ function notableHtml(data, ctx) {
   }).join('');
   return `<section class="pbr-notable" aria-label="值得关注的变化">
     <div class="pbr-section-head">
-      <div class="pbr-section-title"><span class="pbr-section-index" aria-hidden="true">03</span><h2>值得关注的变化</h2></div>
+      <div class="pbr-section-title"><h2>值得关注的变化</h2></div>
     </div>
     <div class="pbr-notable-grid">${cards}</div>
   </section>`;
@@ -395,7 +413,7 @@ function metricsHtml(data, ctx) {
   const top = new Set(ranked.slice(0, 3).map((metric) => plain(metric.id)));
   const primary = metrics.filter((metric) => top.has(plain(metric.id)));
   const rest = metrics.filter((metric) => !top.has(plain(metric.id)));
-  const table = (rows) => `<div class="pbr-metrics-table-wrap" role="region" tabindex="0" aria-label="本期与上期指标对比">
+  const table = (rows) => `<p class="pbr-table-hint">左右滑动查看完整对比</p><div class="pbr-metrics-table-wrap" role="region" tabindex="0" aria-label="本期与上期指标对比">
       <table class="pbr-metrics-table">
         <caption class="pbr-sr-only">本期与上期指标对比</caption>
         <thead><tr><th scope="col">指标</th><th scope="col">本期</th><th scope="col">上期</th><th scope="col">变化</th></tr></thead>
@@ -409,14 +427,18 @@ function metricsHtml(data, ctx) {
       ${table(rest.map((metric) => metricRowHtml(metric, esc)).join(''))}
     </details>` : '';
 
-  return `<section class="pbr-metrics-block" aria-label="近期表现变化">
+  const comparable = metrics.some((metric) => signedNumber(metric.deltaText) !== null);
+  return `<details class="pbr-metric-overview"${comparable ? ' open' : ''}>
+    <summary><span>指标明细与对比</span><small>${comparable ? '本期与上期' : '暂无上期可比数据'} · ${metrics.length} 项指标</small></summary>
+    <section class="pbr-metrics-block" aria-label="近期表现变化">
     <div class="pbr-section-head">
-      <div class="pbr-section-title"><span class="pbr-section-index" aria-hidden="true">02</span><h2>近期表现变化</h2></div>
+      <div class="pbr-section-title"><h2>近期表现变化</h2></div>
       <button type="button" class="pbr-section-link control" data-pbr-all-metrics>${glyph('chart', { label: '全部指标', size: 18 })} 全部指标</button>
     </div>
+    ${comparable ? '' : '<p class="pbr-comparison-note">暂无上期可比数据，变化列以 — 表示。</p>'}
     ${table(primary.map((metric) => metricRowHtml(metric, esc)).join(''))}
     ${more}
-  </section>`;
+  </section></details>`;
 }
 
 /* 区头已经统一说过「上期暂无可比数据」，卡内结论不再逐条重复；
@@ -829,7 +851,7 @@ function heroStripHtml(finding, esc) {
 function findingStatsHtml(finding, esc) {
   const stats = listOf(finding.stats).filter((item) => item && plain(item.value));
   if (stats.length) {
-    return stats.map((item) => `<span class="pbr-finding-stat"${plain(item.title)
+    return stats.map((item) => `<span class="pbr-finding-stat${['—', '-'].includes(plain(item.value)) ? ' is-missing' : ''}"${plain(item.title)
       ? ` title="${esc(plain(item.title))}"` : ''}>
       <strong>${esc(plain(item.value))}</strong><span>${esc(plain(item.label))}</span>
     </span>`).join('');
@@ -918,12 +940,12 @@ function findingsHtml(data, view, ctx) {
     .filter((finding) => inView(favStateOf(favs, findingKey(finding)), mode)), findingKey, favs);
   const ignoredCount = all.filter((finding) => ignored[findingKey(finding)]).length;
   const title = plain(data.findingsTitle) || '近期战术发现';
-  const periodText = plain((data.period || {}).label) || '最近本批';
+  const periodText = view?.kind === 'all' ? '全部历史' : plain((data.period || {}).label) || '最近本批';
   const countText = mode === 'all' && !ignoredCount
     ? plain(data.findingsCountText) || `${visible.length} 项发现`
     : `${visible.length} 项发现`;
   const head = `<div class="pbr-section-head">
-    <div class="pbr-section-title"><span class="pbr-section-index" aria-hidden="true">04</span><h2>${esc(title)}</h2>
+    <div class="pbr-section-title"><h2>${esc(title)}</h2>
       <span class="pbr-section-chip">${esc(countText)}</span>
       <span class="pbr-section-chip">${glyph('clock', { label: '周期', size: 16 })}${esc(periodText)}</span>
     </div>
@@ -1106,7 +1128,7 @@ function watchGroupHtml(field, activeId, options, esc) {
 
 /* ── 重点复盘：对局名片 ─────────────────────────────────────────
  * 先看阵容认出是哪一把 → 再看这把有什么问题 → 决定要不要进入复盘。
- * 卡片不再堆时间戳胶囊和四组指标；默认首页只出 2×2 的名片。 */
+ * 卡片不再堆时间戳胶囊和四组指标；默认展示前三场，其余对局可展开。 */
 function rosterHeroHtml(player, side, esc, portraitFn) {
   const hero = plain(player && player.name);
   const lane = plain(player && player.lane);
@@ -1115,9 +1137,14 @@ function rosterHeroHtml(player, side, esc, portraitFn) {
   const kda = [player.kills, player.deaths, player.assists]
     .map((value) => (has(value) ? value : '—')).join('/');
   const gold = has(player && player.gold) ? `${Number(player.gold).toLocaleString()} 金币` : '—';
-  const art = portraitFn && hero
-    ? portraitFn(hero, 'pbr-roster-portrait')
-    : `<span class="portrait portrait-placeholder pbr-roster-portrait" aria-hidden="true">${esc(hero.slice(0, 1) || '?')}</span>`;
+  /* 简报已附带准确头像地址，直接使用，不等待另一份异步英雄索引。
+     老报文没有 icon 时才走名称索引；索引晚到会原位补齐头像。 */
+  const suppliedIcon = plain(player && player.icon);
+  const art = /^\/catalog\/icons\/hero-\d+\.png$/.test(suppliedIcon)
+    ? `<img class="portrait pbr-roster-portrait" src="${esc(suppliedIcon)}" alt="${esc(hero)}" width="40" height="40" loading="lazy" decoding="async">`
+    : portraitFn && hero
+      ? portraitFn(hero, 'pbr-roster-portrait')
+      : `<span class="portrait portrait-placeholder pbr-roster-portrait" aria-hidden="true">${esc(hero.slice(0, 1) || '?')}</span>`;
   return `<button type="button" class="pbr-roster-hero" data-hero-side="${esc(side)}"
     data-hero-name="${esc(hero)}" data-hero-tip="${esc(tip)}" data-hero-kda="${esc(kda)}"
     data-hero-gold="${esc(gold)}" title="${esc(tip)}" aria-label="${esc(tip)}">${art}</button>`;
@@ -1198,7 +1225,7 @@ function watchHtml(data, view, ctx) {
     const activeField = fields.find((field) => plain(field.id) === wanted) || fields[0];
     const emptyText = plain(data.watchEmpty) || plain(activeField && activeField.empty) || '本期没有可复盘的比赛过程。';
     return `<section class="pbr-findings pbr-watch" aria-label="${esc(title)}">
-      <div class="pbr-section-head"><div class="pbr-section-title"><span class="pbr-section-index" aria-hidden="true">05</span><h2>${esc(title)}</h2><span class="pbr-section-chip">${glyph('matches', { label: '对局数', size: 16 })}${esc(countText)}</span></div></div>
+      <div class="pbr-section-head"><div class="pbr-section-title"><h2>${esc(title)}</h2><span class="pbr-section-chip">${glyph('matches', { label: '对局数', size: 16 })}${esc(countText)}</span></div></div>
       <div class="pbr-tagbar" data-tagbar="home"></div>
       <p class="pbr-findings-empty">${esc(emptyText)}</p>
     </section>`;
@@ -1219,14 +1246,15 @@ function watchHtml(data, view, ctx) {
     : '';
   return `<section class="pbr-findings pbr-watch" aria-label="${esc(title)}">
     <div class="pbr-section-head">
-      <div class="pbr-section-title"><span class="pbr-section-index" aria-hidden="true">05</span><h2>${esc(title)}</h2><span class="pbr-section-chip">${glyph('matches', { label: '对局数', size: 16 })}${esc(countText)}</span></div>
+      <div class="pbr-section-title"><h2>${esc(title)}</h2><span class="pbr-section-chip">${glyph('matches', { label: '对局数', size: 16 })}${esc(countText)}</span></div>
       ${menu}
       <a class="pbr-watch-all control" href="#matches">${glyph('matches', { label: '全部比赛', size: 18 })} 全部比赛</a>
     </div>
     <div class="pbr-tagbar" data-tagbar="home"></div>
     <div class="pbr-review-grid">
-      ${cards.map((card, index) => reviewCardHtml(card, index, esc, portraitFn)).join('')}
+      ${cards.slice(0, 3).map((card, index) => reviewCardHtml(card, index, esc, portraitFn)).join('')}
     </div>
+    ${cards.length > 3 ? `<details class="pbr-review-more"><summary><span>展开其余 ${cards.length - 3} 场对局</span><small>共 ${cards.length} 场 · 保留当前排序</small></summary><div class="pbr-review-grid">${cards.slice(3).map((card, index) => reviewCardHtml(card, index + 3, esc, portraitFn)).join('')}</div></details>` : ''}
   </section>`;
 }
 
@@ -1300,6 +1328,7 @@ function emptyHtml(data, view, ctx) {
       <div class="pbr-empty-copy"><h2>${esc(label)}没有对局</h2><p>可以切换上方周期，或先采集这一阶段的训练赛。</p></div>
       <div class="pbr-empty-actions">
         <a class="control primary" href="#ingest">${glyph('capture', { label: '去采集', size: 18 })} 去采集</a>
+        ${view.kind !== 'all' && data.reason !== 'empty_library' ? '<button type="button" class="control" data-pbr-period="all">查看历史战况</button>' : ''}
       </div>
     </section>
     <section class="pbr-empty-support" aria-label="后续操作">
@@ -1393,6 +1422,8 @@ export function renderBrief(view, ctx) {
 /* ── 页面控制器：挂载点、周期状态、取数与重试 ─────────────────── */
 export function createPeriodBrief({ esc, fmt, icon, API_BASE, portrait, getFilters, openRange, onEmptyLibrary, applyScope }) {
   const ctx = { esc, fmt, icon, API_BASE, portrait, art: true };
+  const compactFilters = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 700px)') : null;
+  const adaptFilters = () => { const bar = root?.querySelector('.pbr-bar'); if (bar) bar.open = !compactFilters.matches; };
   let root = null;
   let request = null;
   let generation = 0;
@@ -1650,6 +1681,10 @@ export function createPeriodBrief({ esc, fmt, icon, API_BASE, portrait, getFilte
 
   function paint() {
     if (!root || !root.isConnected) return;
+    const filtersOpen = root.querySelector('.pbr-bar')?.open ?? !compactFilters?.matches;
+    const focused = root.contains(document.activeElement) ? document.activeElement : null;
+    const token = focused && [...focused.attributes].find((attr) => attr.name.startsWith('data-pbr-'));
+    const disclosures = [...root.querySelectorAll('.pbr-more-metrics, .pbr-review-more, .pbr-metric-overview')].map((node) => [node.className, node.open]);
     ensureFavs();
     const current = filters();
     const scope = Boolean(plain(current.from) || plain(current.to));
@@ -1658,12 +1693,15 @@ export function createPeriodBrief({ esc, fmt, icon, API_BASE, portrait, getFilte
     root.innerHTML = renderBrief({
       ...view,
       ...viewState(),
+      filtersOpen,
       hasDateScope: scope,
       displayFields,
       watchActive,
       openPop,
     }, ctx);
     root.setAttribute('aria-busy', String(Boolean(view.loading)));
+    for (const [cls, open] of disclosures) { const node = root.querySelector(`.${cls}`); if (node) node.open = open; }
+    if (token) root.querySelector(`[${token.name}="${CSS.escape(token.value)}"]`)?.focus({ preventScroll: true });
     syncArrows();
     syncCurrentCard();
   }
@@ -2333,8 +2371,7 @@ export function createPeriodBrief({ esc, fmt, icon, API_BASE, portrait, getFilte
     const sortOption = target.closest('[data-pbr-sort-option]');
     if (sortOption) {
       chooseSort(sortOption);
-      const menu = sortOption.closest('.pbr-watch-menu');
-      if (menu) menu.open = false;
+      root?.querySelector('.pbr-watch-menu > summary')?.focus({ preventScroll: true });
       return;
     }
     /* 点英雄头像只高亮这位英雄在本场的表现，不跳走；复盘仍走卡片入口。 */
@@ -2364,7 +2401,7 @@ export function createPeriodBrief({ esc, fmt, icon, API_BASE, portrait, getFilte
       const details = root && root.querySelector('.pbr-more-metrics');
       if (details) {
         details.open = true;
-        details.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        details.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }
       return;
     }
@@ -2421,6 +2458,7 @@ export function createPeriodBrief({ esc, fmt, icon, API_BASE, portrait, getFilte
     document.addEventListener('keydown', onDocumentKeyDown);
     document.addEventListener('pointerdown', onDocumentPointerDown, true);
     document.addEventListener('match-tags:filter', onTagFilter);
+    compactFilters?.addEventListener('change', adaptFilters);
   }
   function unbindDocument() {
     if (!docBound || typeof document === 'undefined') return;
@@ -2428,9 +2466,21 @@ export function createPeriodBrief({ esc, fmt, icon, API_BASE, portrait, getFilte
     document.removeEventListener('keydown', onDocumentKeyDown);
     document.removeEventListener('pointerdown', onDocumentPointerDown, true);
     document.removeEventListener('match-tags:filter', onTagFilter);
+    compactFilters?.removeEventListener('change', adaptFilters);
   }
 
   return {
+    refreshPortraits() {
+      if (!root?.isConnected || typeof portrait !== 'function') return;
+      root.querySelectorAll('.pbr-roster-hero .portrait-placeholder').forEach((placeholder) => {
+        const hero = placeholder.closest('[data-hero-name]')?.dataset.heroName;
+        if (!hero) return;
+        const holder = document.createElement('template');
+        holder.innerHTML = portrait(hero, 'pbr-roster-portrait');
+        const image = holder.content.querySelector('img');
+        if (image) placeholder.replaceWith(image);
+      });
+    },
     mount(node) {
       if (!node) return;
       root = node;

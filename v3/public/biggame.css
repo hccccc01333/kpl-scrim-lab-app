@@ -58,14 +58,6 @@
 .bgx-page button { font: inherit; color: inherit; }
 
 /* ── 通用 ─────────────────────────────────────────────────── */
-.bgx-eyebrow {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  margin: 0; color: var(--bgx-muted); font-size: .75rem; font-weight: 600;
-  letter-spacing: .14em;
-}
-.bgx-eyebrow i { font-style: normal; color: var(--bgx-line-strong); }
-.bgx-eyebrow b { color: var(--bgx-accent); letter-spacing: .04em; }
-
 .bgx-card {
   position: relative;
   display: grid;
@@ -2479,9 +2471,6 @@
 
 /* ── 页面细节：顶部条、页内导航、局次切换、折叠卡、打印 ─────── */
 .bgx-detail-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
-.bgx-detail-neighbors { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.bgx-detail-neighbors a { color: var(--muted); font-size: .8125rem; text-decoration: none; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; }
-.bgx-detail-neighbors a:hover { border-color: var(--accent); color: var(--text); }
 .bgx-detail-actions { display: flex; gap: 6px; margin-inline-start: auto; }
 .bgx-detail-actions .bgx-btn { min-block-size: var(--control-height); padding: 8px 14px; font-size: .8125rem; }
 

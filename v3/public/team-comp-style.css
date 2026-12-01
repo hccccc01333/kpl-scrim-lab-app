@@ -1,0 +1,174 @@
+/* 战队详情 03 阵容与风格（2026-11-28）
+   未分层：必须盖过 team-dossier / team-dossier-v9 的历史频次条样式。
+   只作用域到 #tp-comp，不影响其他页签。 */
+#tp-comp .tcs-verdict,
+#tp-comp .tcs-card,
+#tp-comp .tcs-structure > .tp-card {
+  background: var(--paper, #fff);
+  border: 1px solid var(--line, #e3eaf2);
+  border-radius: var(--r-lg, 12px);
+  box-shadow: 0 1px 2px rgba(23, 43, 49, .04);
+}
+
+/* ── 结论卡 ─────────────────────────────────────────────────── */
+#tp-comp .tcs-verdict {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 20px 14px;
+  margin-bottom: 14px;
+  background: linear-gradient(135deg, var(--paper, #fff) 0%, var(--surface, #f7f7f7) 100%);
+}
+#tp-comp .tcs-verdict::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--c-win, #2f7d5a), var(--c-lane-2, #5a6ea8));
+}
+#tp-comp .tcs-verdict-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+#tp-comp .tcs-eyebrow { display: block; font-size: 11px; letter-spacing: .12em; color: var(--tp-quiet, #6f8292); text-transform: uppercase; }
+#tp-comp .tcs-verdict-head h3 { margin: 4px 0 0; font-size: clamp(1.1rem, 1rem + .5vw, 1.45rem); font-weight: 700; letter-spacing: .01em; color: var(--tp-ink, var(--text, #1c1c1c)); }
+#tp-comp .tcs-verdict-count { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--surface, #f0f0f0); color: var(--tp-muted, var(--muted, #666)); font-size: 12px; }
+#tp-comp .tcs-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+#tp-comp .tcs-kpi { padding: 10px 12px; border-radius: 9px; background: var(--paper, #fff); border: 1px solid var(--line, #e8e8e8); min-width: 0; }
+#tp-comp .tcs-kpi small { display: block; font-size: 11px; color: var(--tp-quiet, #6f8292); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tp-comp .tcs-kpi b { display: block; margin-top: 3px; font-size: 20px; line-height: 1.15; font-weight: 700; color: var(--tp-ink, var(--text, #1c1c1c)); font-variant-numeric: tabular-nums; }
+#tp-comp .tcs-kpi span { display: block; margin-top: 2px; font-size: 11px; color: var(--tp-muted, var(--muted, #666)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tp-comp .tcs-insights { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+#tp-comp .tcs-insight { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-left: 2px solid var(--c-lane-2, #5a6ea8); border-radius: 0 8px 8px 0; background: var(--surface, #f7f7f7); font-size: 13px; line-height: 1.6; color: var(--tp-ink, var(--text, #1c1c1c)); }
+#tp-comp .tcs-insight i { flex: none; width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; background: var(--c-lane-2, #5a6ea8); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
+#tp-comp .tcs-insight.is-good { border-left-color: var(--c-win, #2f7d5a); }
+#tp-comp .tcs-insight.is-good i { background: var(--c-win, #2f7d5a); }
+#tp-comp .tcs-insight.is-warn { border-left-color: var(--c-loss, #b4532f); }
+#tp-comp .tcs-insight.is-warn i { background: var(--c-loss, #b4532f); }
+#tp-comp .tcs-insight.is-style { border-left-color: var(--c-lane-4, #6f8f5a); }
+#tp-comp .tcs-insight.is-style i { background: var(--c-lane-4, #6f8f5a); }
+#tp-comp .tcs-method { margin: 12px 0 0; padding-top: 9px; border-top: 1px dashed var(--line, #e8e8e8); font-size: 11px; line-height: 1.6; color: var(--tp-quiet, #6f8292); }
+
+/* ── 五路骨架 ───────────────────────────────────────────────── */
+#tp-comp .tcs-card.is-skeleton { padding: 16px 18px; margin-bottom: 14px; }
+#tp-comp .tcs-ribbon { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+#tp-comp .tcs-ribbon-col { min-width: 0; padding: 10px; border: 1px solid var(--line, #e8e8e8); border-radius: 9px; background: var(--surface, #f7f7f7); }
+#tp-comp .tcs-ribbon-col > header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+#tp-comp .tcs-ribbon-col > header i { width: 7px; height: 7px; border-radius: 50%; background: var(--c-muted, #7b8b8e); flex: none; }
+#tp-comp .tcs-ribbon-col > header i.tp-lane-0 { background: var(--c-lane-0, #b4643b); }
+#tp-comp .tcs-ribbon-col > header i.tp-lane-1 { background: var(--c-lane-1, #2c7a70); }
+#tp-comp .tcs-ribbon-col > header i.tp-lane-2 { background: var(--c-lane-2, #5a6ea8); }
+#tp-comp .tcs-ribbon-col > header i.tp-lane-3 { background: var(--c-lane-3, #b0873a); }
+#tp-comp .tcs-ribbon-col > header i.tp-lane-4 { background: var(--c-lane-4, #6f8f5a); }
+#tp-comp .tcs-ribbon-col > header b { font-size: 13px; color: var(--tp-ink, var(--text, #1c1c1c)); }
+#tp-comp .tcs-ribbon-col > header small { margin-left: auto; font-size: 10px; color: var(--tp-quiet, #6f8292); }
+#tp-comp .tcs-ribbon-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+#tp-comp .tcs-ribbon-top b { font-size: 16px; color: var(--tp-ink, var(--text, #1c1c1c)); }
+#tp-comp .tcs-ribbon-top span { font-size: 12px; font-weight: 600; color: var(--c-win, #2f7d5a); font-variant-numeric: tabular-nums; }
+#tp-comp .tcs-ribbon-bar { display: flex; height: 6px; margin: 8px 0; border-radius: 3px; overflow: hidden; background: var(--line, #e8e8e8); }
+#tp-comp .tcs-ribbon-seg { height: 100%; background: var(--tcs-seg, var(--c-muted)); }
+#tp-comp .tcs-ribbon-empty { width: 100%; height: 100%; background: var(--line, #e8e8e8); }
+#tp-comp .tcs-ribbon-heroes { display: flex; flex-wrap: wrap; gap: 3px; min-height: 32px; }
+#tp-comp .tcs-ribbon-heroes .tp-hchip { padding: 2px; gap: 3px; }
+#tp-comp .tcs-ribbon-heroes .tp-hchip img { width: 24px; height: 24px; }
+#tp-comp .tcs-ribbon-heroes .tp-hchip b { font-size: 10px; }
+#tp-comp .tcs-ribbon-heroes .tp-hchip small { font-size: 9px; }
+#tp-comp .tcs-quiet { color: var(--tp-quiet, #6f8292); }
+#tp-comp .tcs-templates { margin-top: 14px; border-top: 1px solid var(--line, #e8e8e8); padding-top: 10px; }
+#tp-comp .tcs-templates-head,
+#tp-comp .tcs-tpl { display: grid; grid-template-columns: 28px minmax(90px, 130px) minmax(0, 1fr) 92px 92px; gap: 8px; align-items: center; }
+#tp-comp .tcs-templates-head { font-size: 11px; color: var(--tp-quiet, #6f8292); padding: 0 8px 6px; }
+#tp-comp .tcs-templates-head span:nth-child(n+4) { text-align: right; }
+#tp-comp .tcs-tpl { padding: 7px 8px; border-radius: 8px; border: 1px solid transparent; font-size: 12px; }
+#tp-comp .tcs-tpl + .tcs-tpl { margin-top: 4px; }
+#tp-comp .tcs-tpl.is-drill { cursor: pointer; border-color: var(--line, #e8e8e8); background: var(--surface, #f7f7f7); }
+#tp-comp .tcs-tpl.is-drill:hover { border-color: var(--accent, #176b69); }
+#tp-comp .tcs-tpl-rank { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: var(--surface, #f0f0f0); color: var(--tp-muted, #666); font-size: 11px; font-weight: 700; }
+#tp-comp .tcs-tpl-short { font-weight: 700; letter-spacing: .04em; color: var(--tp-ink, var(--text, #1c1c1c)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tp-comp .tcs-tpl-short em { margin-left: 4px; font-style: normal; font-size: 10px; font-weight: 400; color: var(--c-loss, #b4532f); }
+#tp-comp .tcs-tpl-heroes { min-width: 0; overflow: hidden; }
+#tp-comp .tcs-tpl-heroes .tp-hchip { padding: 1px; }
+#tp-comp .tcs-tpl-heroes .tp-hchip img { width: 22px; height: 22px; }
+#tp-comp .tcs-tpl-heroes .tp-hchip b, #tp-comp .tcs-tpl-heroes .tp-hchip small { display: none; }
+#tp-comp .tcs-tpl-n, #tp-comp .tcs-tpl-win { text-align: right; font-variant-numeric: tabular-nums; }
+#tp-comp .tcs-tpl-n b, #tp-comp .tcs-tpl-win b { display: block; font-size: 14px; color: var(--tp-ink, var(--text, #1c1c1c)); }
+#tp-comp .tcs-tpl-n small, #tp-comp .tcs-tpl-win small { display: block; font-size: 10px; color: var(--tp-quiet, #6f8292); }
+#tp-comp .tcs-tpl-win b { color: var(--c-win, #2f7d5a); }
+
+/* ── Bento 网格 ─────────────────────────────────────────────── */
+#tp-comp .tcs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+#tp-comp .tcs-card, #tp-comp .tcs-structure > .tp-card { min-width: 0; padding: 14px 16px; }
+#tp-comp .tcs-structure { display: contents; }
+#tp-comp .tcs-svg { width: 100%; height: auto; display: block; }
+
+/* ── 风格雷达 ───────────────────────────────────────────────── */
+#tp-comp .tcs-radar-wrap { max-width: 340px; margin: 2px auto 0; }
+#tp-comp .tcs-radar-grid { fill: none; stroke: var(--line, #e8e8e8); stroke-width: 1; }
+#tp-comp .tcs-radar-spoke { stroke: var(--line, #e8e8e8); stroke-width: 1; }
+#tp-comp .tcs-radar-label { font-size: 11px; fill: var(--tp-muted, #666); }
+#tp-comp .tcs-radar-win .tcs-radar-poly { fill: var(--c-win, #2f7d5a); fill-opacity: .18; stroke: var(--c-win, #2f7d5a); stroke-width: 1.8; }
+#tp-comp .tcs-radar-loss .tcs-radar-poly { fill: var(--c-loss, #b4532f); fill-opacity: .12; stroke: var(--c-loss, #b4532f); stroke-width: 1.6; stroke-dasharray: 4 3; }
+#tp-comp .tcs-radar-dot.is-win { fill: var(--c-win, #2f7d5a); }
+#tp-comp .tcs-radar-dot.is-loss { fill: var(--c-loss, #b4532f); }
+#tp-comp .tcs-radar-legend { display: flex; align-items: center; gap: 12px; margin-top: 4px; font-size: 11px; color: var(--tp-muted, #666); }
+#tp-comp .tcs-radar-legend span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
+#tp-comp .tcs-radar-legend .is-win::before { background: var(--c-win, #2f7d5a); }
+#tp-comp .tcs-radar-legend .is-loss::before { background: var(--c-loss, #b4532f); }
+#tp-comp .tcs-radar-legend em { margin-left: auto; font-style: normal; color: var(--tp-quiet, #6f8292); }
+
+/* ── 风格象限 ───────────────────────────────────────────────── */
+#tp-comp .tcs-quad-wrap { max-width: 360px; margin: 0 auto; }
+#tp-comp .tcs-quad-zone.is-fight { fill: var(--c-win, #2f7d5a); fill-opacity: .05; }
+#tp-comp .tcs-quad-zone.is-macro { fill: var(--c-lane-2, #5a6ea8); fill-opacity: .05; }
+#tp-comp .tcs-quad-name { font-size: 11px; fill: var(--tp-quiet, #6f8292); }
+#tp-comp .tcs-quad-axis { stroke: var(--line, #e8e8e8); stroke-width: 1; }
+#tp-comp .tcs-quad-cap { font-size: 10px; fill: var(--tp-quiet, #6f8292); }
+#tp-comp .tcs-quad-dot { stroke: var(--paper, #fff); stroke-width: 1.2; opacity: .82; }
+#tp-comp .tcs-quad-dot.is-win { fill: var(--c-win, #2f7d5a); }
+#tp-comp .tcs-quad-dot.is-loss { fill: var(--c-loss, #b4532f); }
+#tp-comp .tcs-quad-dot.is-unknown { fill: var(--c-muted, #7b8b8e); }
+#tp-comp .tcs-quad-legend { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--tp-muted, #666); }
+#tp-comp .tcs-quad-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; }
+#tp-comp .tcs-quad-legend .is-win::before { background: var(--c-win, #2f7d5a); }
+#tp-comp .tcs-quad-legend .is-loss::before { background: var(--c-loss, #b4532f); }
+#tp-comp .tcs-quad-legend em { margin-left: auto; font-style: normal; color: var(--tp-quiet, #6f8292); }
+#tp-comp .tcs-quad-dist { margin-top: 10px; display: grid; gap: 5px; }
+#tp-comp .tcs-quad-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) 92px; gap: 8px; align-items: center; font-size: 11px; }
+#tp-comp .tcs-quad-row.is-drill { cursor: pointer; }
+#tp-comp .tcs-quad-row > span { color: var(--tp-ink, var(--text, #1c1c1c)); }
+#tp-comp .tcs-quad-row > i { display: block; height: 6px; border-radius: 3px; background: var(--line, #e8e8e8); overflow: hidden; }
+#tp-comp .tcs-quad-row > i b { display: block; height: 100%; background: var(--c-lane-2, #5a6ea8); }
+#tp-comp .tcs-quad-row em { text-align: right; font-style: normal; color: var(--tp-muted, #666); font-variant-numeric: tabular-nums; }
+
+/* ── 边野热力矩阵 ───────────────────────────────────────────── */
+#tp-comp .tcs-matrix { display: grid; grid-template-columns: 82px repeat(3, minmax(0, 1fr)); gap: 5px; }
+#tp-comp .tcs-matrix-corner, #tp-comp .tcs-matrix-col, #tp-comp .tcs-matrix-row { display: flex; align-items: center; justify-content: center; min-height: 24px; font-size: 11px; color: var(--tp-muted, #666); }
+#tp-comp .tcs-matrix-corner { font-size: 10px; text-align: center; }
+#tp-comp .tcs-matrix-cell { position: relative; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--line, #e8e8e8); background: color-mix(in srgb, var(--c-lane-1, #2c7a70) calc(8% + var(--tcs-strength) * 42%), var(--paper, #fff)); }
+#tp-comp .tcs-matrix-cell.is-empty { background: var(--surface, #f7f7f7); color: var(--tp-quiet, #6f8292); }
+#tp-comp .tcs-matrix-cell.is-drill { cursor: pointer; }
+#tp-comp .tcs-matrix-cell.is-drill:hover { border-color: var(--accent, #176b69); }
+#tp-comp .tcs-matrix-cell b { font-size: 17px; font-weight: 700; color: var(--tp-ink, var(--text, #1c1c1c)); font-variant-numeric: tabular-nums; }
+#tp-comp .tcs-matrix-cell small { font-size: 11px; color: var(--c-win, #2f7d5a); font-variant-numeric: tabular-nums; }
+#tp-comp .tcs-matrix-note { margin: 10px 0 0; font-size: 11px; line-height: 1.6; color: var(--tp-quiet, #6f8292); }
+
+/* ── 结构分布：覆盖旧环图 / 堆叠条的密度 ────────────────────── */
+#tp-comp .tcs-structure .tp-card-head h3 { font-size: 14px; }
+#tp-comp .tcs-structure .tp-rose-wrap { display: grid; place-items: center; }
+#tp-comp .tcs-structure .tp-rose-wrap .tp-svg { max-width: 240px; }
+
+/* ── 暗色 / 窄屏 ────────────────────────────────────────────── */
+html[data-theme="dark"] #tp-comp .tcs-verdict,
+html[data-theme="dark"] #tp-comp .tcs-card,
+html[data-theme="dark"] #tp-comp .tcs-structure > .tp-card { background: var(--surface, #20272e); box-shadow: none; }
+html[data-theme="dark"] #tp-comp .tcs-verdict { background: linear-gradient(135deg, var(--surface, #20272e), var(--paper, #171c21)); }
+html[data-theme="dark"] #tp-comp .tcs-kpi { background: var(--paper, #171c21); }
+html[data-theme="dark"] #tp-comp .tcs-matrix-cell { background: color-mix(in srgb, var(--c-lane-1, #2c7a70) calc(12% + var(--tcs-strength) * 38%), var(--paper, #171c21)); }
+
+@media (max-width: 980px) {
+  #tp-comp .tcs-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #tp-comp .tcs-grid { grid-template-columns: minmax(0, 1fr); }
+  #tp-comp .tcs-ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  #tp-comp .tcs-ribbon { grid-template-columns: minmax(0, 1fr); }
+  #tp-comp .tcs-templates-head, #tp-comp .tcs-tpl { grid-template-columns: 24px minmax(70px, 1fr) 70px 70px; }
+  #tp-comp .tcs-tpl-heroes { display: none; }
+  #tp-comp .tcs-templates-head span:nth-child(3) { display: none; }
+}

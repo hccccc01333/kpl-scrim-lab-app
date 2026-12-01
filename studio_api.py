@@ -201,7 +201,9 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
     def commit_capture_batch(batch_id: str, value: dict):
         import capture_context
         try:
-            return capture_context.commit(db_path, batch_id, value.get('analysis'))
+            result = capture_context.commit(db_path, batch_id, value.get('analysis'))
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
@@ -209,9 +211,11 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
     def capture_batch_series(batch_id: str, value: dict):
         import capture_context
         try:
-            return capture_context.group_series(
+            result = capture_context.group_series(
                 db_path, batch_id, value.get('matchKeys') or [],
                 best_of=value.get('bestOf') or 3, series_id=value.get('seriesId'))
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
@@ -231,20 +235,24 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
     @router.post('/workspace/identity/memberships')
     def add_membership(value: dict):
         try:
-            return _event_ws().add_membership(
+            result = _event_ws().add_membership(
                 value.get('playerId'), value.get('teamId'),
                 valid_from=value.get('validFrom') or value.get('startDate'),
                 valid_to=value.get('validTo') or value.get('endDate'),
                 relation_type=value.get('relationType') or 'formal',
                 roster_role=value.get('rosterRole') or 'starter',
                 notes=value.get('notes') or '')
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
     @router.post('/workspace/identity/memberships/{membership_id}/undo')
     def undo_membership(membership_id: str):
         try:
-            return _event_ws().undo_membership(membership_id)
+            result = _event_ws().undo_membership(membership_id)
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
@@ -259,19 +267,23 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
     @router.post('/workspace/identity/account-links')
     def add_account_link(value: dict):
         try:
-            return _event_ws().add_account_link(
+            result = _event_ws().add_account_link(
                 value.get('accountId'), value.get('playerId'),
                 valid_from=value.get('validFrom') or value.get('startDate'),
                 valid_to=value.get('validTo') or value.get('endDate'),
                 game_match_key=value.get('gameMatchKey'),
                 side=value.get('side'))
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
     @router.post('/workspace/identity/account-links/{link_id}/undo')
     def undo_account_link(link_id: str):
         try:
-            return _event_ws().undo_account_link(link_id)
+            result = _event_ws().undo_account_link(link_id)
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
@@ -283,25 +295,31 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
     @router.post('/workspace/identity/players/roles')
     def batch_role_players(value: dict):
         try:
-            return _event_ws().batch_create_role_players(
+            result = _event_ws().batch_create_role_players(
                 value.get('teamId'), prefix=value.get('prefix'),
                 valid_from=value.get('validFrom'),
                 relation_type=value.get('relationType') or 'formal')
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
     @router.post('/workspace/identity/players/merge')
     def merge_players(value: dict):
         try:
-            return _event_ws().merge_players(
+            result = _event_ws().merge_players(
                 value.get('fromPlayerId'), value.get('toPlayerId'))
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
     @router.post('/workspace/identity/players/merge/{merge_id}/undo')
     def undo_merge(merge_id: str):
         try:
-            return _event_ws().undo_merge(merge_id)
+            result = _event_ws().undo_merge(merge_id)
+            invalidate_workspace_cache()
+            return result
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
 
@@ -1635,6 +1653,10 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
         target = str(payload.get('into') or '').strip()
         if not source or not target or source == target:
             raise HTTPException(400, '合并参数无效')
+        valid_ids = {str(t['id']) for t in workspace().list_teams(include_archived=True)}
+        valid_ids.update(str(t['id']) for t in team_clusters.list_teams(_camp_dir(), db_path)['teams'])
+        if source not in valid_ids or target not in valid_ids:
+            raise HTTPException(400, '合并来源或目标战队不存在')
         # merge_team 内部同时归档工作区源队、改挂选手并写覆盖层。
         team_clusters.merge_team(db_path, source, target)
         invalidate_workspace_cache()
@@ -2115,7 +2137,13 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
             scope = ws.competition_scope_keys(cid) if cid else set()
             return datasource_graph.build(str(db_path), cid, scope)
 
-        return cached(('data-map', competition, source_stamp(db_path)), build)
+        # v2：图谱还读 data/profiles.json、matches 包与 imports/results 目录；
+        # 缓存键必须覆盖这些来源，否则档案改名/补包后页面仍吐旧连线。
+        profiles_path = Path(db_path).parent / 'profiles.json'
+        return cached(('data-map-v3', competition, snapshot_key(),
+                       source_stamp(profiles_path), source_stamp(Path(db_path).parent),
+                       source_stamp(Path(str(db_path) + '-wal')),
+                       source_stamp(Path(str(db_path) + '-journal'))), build)
 
     @router.get('/workspace/competitions/{competition_id}')
     def wb_competition_detail(competition_id: str):
@@ -2842,6 +2870,10 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
         target = str(payload.get('into') or '').strip()
         if not source or not target or source == target:
             raise HTTPException(400, '合并来源和目标无效')
+        valid_ids = {str(t['id']) for t in workspace().list_teams(include_archived=True)}
+        valid_ids.update(str(t['id']) for t in team_clusters.list_teams(_camp_dir(), db_path)['teams'])
+        if source not in valid_ids or target not in valid_ids:
+            raise HTTPException(400, '合并来源或目标战队不存在')
         team_clusters.merge_team(db_path, source, target)
         invalidate_workspace_cache()
         return {'ok': True, 'from': source, 'into': target}
@@ -3422,7 +3454,7 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
             nicknames.append({
                 'side': role, 'playerId': player_id, 'nickname': name,
                 'accountId': None, 'matchKey': key,
-                'lane': str(raw.get('position') or '')[:20], 'confidence': 'manual',
+                'lane': str(raw.get('position') or '')[:20], 'confidence': 'manual', 'source': 'manual',
             })
         for key, entries in rosters.items():
             ws.upsert_rosters(key, entries)

@@ -558,16 +558,18 @@ export function createPlayerDetail(h) {
     /* 01 身份与数据合并状态（身份是全量口径，不随切片变） */
     {
       const id = c.identity, accounts = id.accountIds || [], nicks = id.nicknames || [];
+      /* 对手页不谈本队的「已匹配/未匹配」与「命名并归队」，那都是本队身份动作。 */
+      const isEnemy = id.side === 'enemy';
       const body = `<div class="pv-id-main"><span class="pv-id-ava player-avatar" aria-hidden="true">${S(String(c.name || '').trim().slice(0, 1) || '?')}</span>
           <div><b>${S(c.name)}</b><small>选手ID · 已合并 ${fmt(nicks.length)} 个游戏名</small></div>
-          <span class="pv-badge ${id.bound ? 'is-ok' : 'is-warn'}">${id.bound ? '已匹配' : '未匹配'}</span></div>
+          ${isEnemy ? '' : `<span class="pv-badge ${id.bound ? 'is-ok' : 'is-warn'}">${id.bound ? '已匹配' : '未匹配'}</span>`}</div>
         <div class="pv-id-grid">
           <div><span>归属战队</span><b>${id.teamName ? S(id.teamName) : '未归队'}</b></div>
           <div><span>常用位置</span><b>${S(c.mainLane || id.lane || '未记录')}</b></div>
           <div><span>营地账号</span><b>${fmt(accounts.length)} 个</b></div>
           <div><span>关联游戏名</span><b>${fmt(nicks.length)} 个</b></div>
         </div>
-        ${id.bound ? '' : `<button class="control" data-pl-name="${S(c.name)}" style="margin-top:14px">${glyph('players', { size: 18 })}命名并归队</button>`}`;
+        ${id.bound || isEnemy ? '' : `<button class="control" data-pl-name="${S(c.name)}" style="margin-top:14px">${glyph('players', { size: 18 })}命名并归队</button>`}`;
       out.push(card('01', '身份与数据合并状态',
         `<b>${fmt(c.allRows.length)} 局</b>按选手ID合并：<b>${fmt(nicks.length)} 个游戏名</b>、<b>${fmt(accounts.length)} 个营地账号</b>，本页全部按选手ID展示。`,
         body,
@@ -580,16 +582,23 @@ export function createPlayerDetail(h) {
       const list = c.byLane.get(lane) || [];
       const keys = LANE_FOCUS[lane] || LANE_FOCUS['中路'];
       const w2 = win(list);
+      /* 胜率不是逐局字段（逐局只记 result），不能走 mean(r => r[key])，
+         否则永远是「—／样本不足」。同位置中位与分位改用「选手×分路」样本，
+         和 03 同位置对标同口径；其余五项仍用逐局分布。 */
+      const peerWr = (c.laneSamples[lane] || []).map((s) => s.winRate).filter(isNum);
+      const valueOf = (key, rows) => key === 'winRate' ? win(rows).rate : mean(rows, (r) => r[key]);
       /* 本人值用所选范围本身；上期是紧邻它的等长窗口（prevByLane）。 */
       const prevList = c.prevByLane.get(lane) || [];
-      const pcts = keys.map((key) => lanePctile(c, lane, key, mean(list, (r) => r[key])));
+      const pcts = keys.map((key) => key === 'winRate'
+        ? percentile(peerWr, valueOf(key, list))
+        : lanePctile(c, lane, key, valueOf(key, list)));
       /* 每项写清：本人具体数值 / 同位置中位 / 一针见血的差距判断 / 较上期环比。 */
       const tiles = `<div class="pm-grid">${keys.map((key, i) => metricCard({
         key, label: fieldLabel(key),
-        my: mean(list, (r) => r[key]),
-        mid: median(laneDist(c, lane, key)),
+        my: valueOf(key, list),
+        mid: key === 'winRate' ? median(peerWr) : median(laneDist(c, lane, key)),
         pct: pcts[i],
-        prev: mean(prevList, (r) => r[key]),
+        prev: valueOf(key, prevList),
         prevLabel: c.prevLabel,
       })).join('')}</div>`;
       setN(list.length);
@@ -1200,6 +1209,31 @@ export function createPlayerDetail(h) {
     const picked = new Set([st && st.a, st && st.b].filter(Boolean));
     const inCompare = picked.has(name);
     const compareCount = picked.size;
+    /* 对手选手页不提供换选手 / 位次 / 对比：roster 只含本队，硬留在对手页会把
+       下拉显示成另一个人、位次也兜成假的；「已匹配/未匹配」对对手同样无意义。 */
+    const isEnemy = identity.side === 'enemy';
+    const switchUi = isEnemy ? '' : `${roster.length > 1 ? `<label class="pv-sel is-head"><span class="pv-sel-label">换选手</span>
+      <span class="pv-sel-box"><select data-pl-switch-player aria-label="切换到其他选手">
+        ${roster.map(([who, games]) => `<option value="${S(who)}"${who === name ? ' selected' : ''}>${S(who)} · ${fmt(games)} 局</option>`).join('')}
+      </select><i class="pv-sel-caret" aria-hidden="true"></i></span></label>` : ''}<span class="pv-pos" title="按出场数排序的位置，可用键盘 ← → 切换">第 ${fmt(Math.max(1, roster.findIndex(([who]) => who === name) + 1))} / ${fmt(roster.length)} 位</span>`;
+    const nameUi = identity.bound || isEnemy ? '' : `<button class="control" data-pl-name="${S(name)}">${glyph('players', { size: 18 })}命名并归队</button>`;
+    const compareUi = isEnemy ? '' : (compareCount >= 2
+      ? `<a class="control is-primary is-on" href="#playercompare">${glyph('compare', { size: 18 })}去看对比（${compareCount}/2）</a>`
+      : `<button class="control is-primary${inCompare ? ' is-on' : ''}" data-pl-pick-b="${S(name)}">${glyph('compare', { size: 18 })}${inCompare ? `已放入对比（${compareCount}/2）` : '放入对比'}</button>`);
+    /* 报头近期战绩条：既填掉删按钮后空出来的位置，也让教练不滚动就能看到近况。
+       按 KDA 高度画细柱，胜负用颜色区分；没有胜负的局留浅色不硬判。 */
+    const recent = allRows.slice(-10);
+    const rw = recent.filter((r) => r.result === 'win').length;
+    const rl = recent.filter((r) => r.result === 'loss').length;
+    const peak = Math.max(1, ...recent.map((r) => (isNum(r.kda) ? r.kda : 0)));
+    const formHtml = recent.length ? `<div class="pls-form" aria-label="近 ${fmt(recent.length)} 局战绩趋势">
+      <div class="pls-form-top"><span>近 ${fmt(recent.length)} 局走势</span><b>${fmt(rw)} 胜 ${fmt(rl)} 负</b></div>
+      <div class="pls-form-bars">${recent.map((r) => {
+        const bar = Math.max(14, Math.round((isNum(r.kda) ? r.kda : 0) / peak * 100));
+        const cls = r.result === 'win' ? 'is-win' : r.result === 'loss' ? 'is-loss' : 'is-unknown';
+        return `<i class="${cls}" style="height:${bar}%" title="${S(r.day || '')} ${S(r.hero || '')} · KDA ${S(showVal('kda', r.kda))}"></i>`;
+      }).join('')}</div>
+    </div>` : '';
 
     const backExtra = String(back.href).startsWith('#playerarchive')
       ? '' : `<a class="hero-back is-quiet" href="#playerarchive">选手档案</a>`;
@@ -1215,18 +1249,14 @@ export function createPlayerDetail(h) {
             <p class="pls-meta">
               <span class="pls-chip is-role">${S(mainLane)}</span>
               <span class="pls-chip">${identity.side === 'own' ? '本队' : '对手'}</span>
-              <span class="pls-chip${identity.bound ? ' is-ok' : ' is-warn'}">${identity.bound ? '已匹配' : '未匹配'}</span>
+              ${isEnemy ? '' : `<span class="pls-chip${identity.bound ? ' is-ok' : ' is-warn'}">${identity.bound ? '已匹配' : '未匹配'}</span>`}
               <span class="pls-chip">${fmt(allRows.length)} 局</span>
             </p>
           </div>
         </div>
       </div>
-      <div class="intro-actions">${roster.length > 1 ? `<label class="pv-sel is-head"><span class="pv-sel-label">换选手</span>
-          <span class="pv-sel-box"><select data-pl-switch-player aria-label="切换到其他选手">
-            ${roster.map(([who, games]) => `<option value="${S(who)}"${who === name ? ' selected' : ''}>${S(who)} · ${fmt(games)} 局</option>`).join('')}
-          </select><i class="pv-sel-caret" aria-hidden="true"></i></span></label>` : ''}<span class="pv-pos" title="按出场数排序的位置，可用键盘 ← → 切换">第 ${fmt(Math.max(1, roster.findIndex(([who]) => who === name) + 1))} / ${fmt(roster.length)} 位</span>${identity.bound || identity.side === 'enemy' ? '' : `<button class="control" data-pl-name="${S(name)}">${glyph('players', { size: 18 })}命名并归队</button>`}${compareCount >= 2
-          ? `<a class="control is-primary is-on" href="#playercompare">${glyph('compare', { size: 18 })}去看对比（${compareCount}/2）</a>`
-          : `<button class="control is-primary${inCompare ? ' is-on' : ''}" data-pl-pick-b="${S(name)}">${glyph('compare', { size: 18 })}${inCompare ? `已放入对比（${compareCount}/2）` : '放入对比'}</button>`}<button class="control" data-action="refresh">${glyph('refresh', { size: 18 })}刷新数据</button></div>
+      ${formHtml}
+      <div class="intro-actions">${switchUi}${nameUi}${compareUi}<button class="control" data-action="refresh">${glyph('refresh', { size: 18 })}刷新数据</button></div>
     </div></header>${kpiHtml}`;
 
     const modules = [
@@ -1239,7 +1269,7 @@ export function createPlayerDetail(h) {
     /* 模块导航留在页面流；只让切片条吸顶，避免窄屏被两层工具栏占满。 */
     const moduleNav = `<nav class="hero-anchor-nav pdx-nav" aria-label="模块快速导航">
       ${modules.map(([, label], i) => `<button type="button" data-hero-scroll="${i}">${String(i + 1).padStart(2, '0')} ${S(label)}</button>`).join('')}
-      <span class="pv-keyhint" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd>换选手</span>
+      ${isEnemy ? '' : `<span class="pv-keyhint" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd>换选手</span>`}
       <button type="button" class="pv-reset" data-pdx-print title="打印整页（可在对话框里存成 PDF）">${glyph('export', { size: 18 })}整页 PDF</button>
       <button type="button" class="pv-reset" data-pdx-reset title="把所有切片与卡片筛选恢复默认">${glyph('refresh', { size: 18 })}重置全部</button>
     </nav>`;

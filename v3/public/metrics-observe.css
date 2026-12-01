@@ -121,8 +121,9 @@
 .mo-page .mo-chip button:hover { background: var(--surface-hover, var(--soft)); color: var(--text); }
 
 /* ── 结果：图形 ───────────────────────────────────────────────────── */
-.mo-page .mo-result-head { margin-block-end: 12px; }
+.mo-page .mo-result-head { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-block-end: 12px; }
 .mo-page .mo-result-head p { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }
+.mo-page .mo-picker-hint { color: var(--muted); font-size: .78rem; }
 /* 栏数 = 已选对象数：JS 写入 --mo-cols，桌面按实际数量给等宽轨道；
    窄屏才降级为两栏 / 单栏，避免把 SVG 挤成一条缝。 */
 .mo-page .mo-figures { display: grid; gap: 14px; grid-template-columns: repeat(var(--mo-cols, 1), minmax(0, 1fr)); }

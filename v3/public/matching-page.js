@@ -97,7 +97,8 @@ export function createMatchingPage(h) {
         if (!side || !nickname || !id) return;
         const key = `${side}|${nickname}`;
         nickVotes[key] = nickVotes[key] || {};
-        nickVotes[key][id] = (nickVotes[key][id] || 0) + 1;
+        const weight = row.rule_id || row.source === 'manual' ? 100 : 1;
+        nickVotes[key][id] = (nickVotes[key][id] || 0) + weight;
       });
       const games = (vectors.vectors || []).map((vector) => {
         const ownCamp = vector.camp === 'red' ? 'red' : 'blue';
@@ -259,10 +260,10 @@ export function createMatchingPage(h) {
       upsertRule(body.rule);
       state.status = `已把「${row.name}」挂到 ${row.playerId}，同名对局会自动复用。`;
       applyRulesAll(true);
-      render();
+      renderKeepFocus();
     } catch (error) {
       state.status = `规则保存失败：${error.message}`;
-      render();
+      renderKeepFocus();
     }
   }
 
@@ -501,16 +502,18 @@ export function createMatchingPage(h) {
       : state.rules;
     const rows = visibleRules.map((rule) => `<tr>
       <th scope="row">${rule.side === 'own' ? '本队' : '对手'}</th>
-      <td class="mb-rule-map" aria-label="游戏名 ${esc(rule.nickname)} 对应选手 ${esc(playerName(rule.playerId))}，ID ${esc(rule.playerId)}">
-        <b>${esc(rule.nickname)}</b>
-        <span class="mb-rule-arrow" aria-hidden="true">→</span>
-        <span class="mb-rule-person">${esc(playerName(rule.playerId))}</span>
-        <small>账号 ${esc(rule.playerId)}</small>
+      <td class="mb-rule-map-cell" aria-label="游戏名 ${esc(rule.nickname)} 对应选手 ${esc(playerName(rule.playerId))}，ID ${esc(rule.playerId)}">
+        <div class="mb-rule-map">
+          <b>${esc(rule.nickname)}</b>
+          <span class="mb-rule-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
+          <span class="mb-rule-person">${esc(playerName(rule.playerId))}</span>
+          <small>账号 ${esc(rule.playerId)}</small>
+        </div>
       </td>
       <td>${esc(rule.scope ? teamLabel(rule.scope) : rule.teamId ? teamLabel(rule.teamId) : '—')}</td>
       <td>${rule.enabled ? '启用' : '停用'}</td>
-      <td class="mb-rule-ops"><button type="button" class="control" data-mb-rule-edit="${esc(rule.id)}">${glyph('edit', { size: 18 })}编辑</button>
-        <button type="button" class="control is-danger" data-mb-rule-del="${esc(rule.id)}" aria-label="删除规则 ${esc(rule.nickname)} 对应 ${esc(playerName(rule.playerId))}">${glyph('trash', { size: 18 })}删除</button></td>
+      <td class="mb-rule-ops-cell"><div class="mb-rule-ops"><button type="button" class="control" data-mb-rule-edit="${esc(rule.id)}">${glyph('edit', { size: 18 })}编辑</button>
+        <button type="button" class="control is-danger" data-mb-rule-del="${esc(rule.id)}" aria-label="删除规则 ${esc(rule.nickname)} 对应 ${esc(playerName(rule.playerId))}">${glyph('trash', { size: 18 })}删除</button></div></td>
     </tr>`).join('');
     return `<section class="mb-rules" aria-labelledby="mb-rules-caption">
       <div class="mb-rules-head"><div><h2 id="mb-rules-caption">匹配规则集</h2></div>
@@ -585,6 +588,22 @@ export function createMatchingPage(h) {
     </section>`;
     const list = root.querySelector('.mb-list');
     if (list) list.scrollTop = listScroll;
+  }
+
+  /* 异步保存规则后会整体重建 DOM，焦点会掉回 body。这里在重建前记下
+     当前匹配下拉框的定位键，重建后把焦点还给同一个位置，避免键盘用户
+     连续确认多行时每确认一行就被迫重新 Tab 定位。滚动位置由 render() 保留。 */
+  function renderKeepFocus() {
+    let selector = '';
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (active && root && root.contains(active) && active.dataset && active.dataset.mbPlayer) {
+      const q = (v) => (window.CSS && CSS.escape ? CSS.escape(v) : v);
+      selector = `[data-mb-player="${q(active.dataset.mbPlayer)}"]`
+        + `[data-mb-camp="${q(active.dataset.mbCamp)}"]`
+        + `[data-mb-slot="${q(active.dataset.mbSlot)}"]`;
+    }
+    render();
+    if (selector) root.querySelector(selector)?.focus();
   }
 
   function refreshDerived() {

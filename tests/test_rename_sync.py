@@ -127,6 +127,36 @@ class SyncUnitTests(unittest.TestCase):
             opponent_identity.apply_to_matches(matches, resolution)
             self.assertEqual(matches[0]['opponent'], '青岚')
 
+    def test_own_team_rename_syncs_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, camp, db = setup_data(Path(tmp))
+            ws = Workspace(db).ensure_schema()
+            team_id = ws.upsert_team(None, name='旧本队名')
+            connection = sqlite3.connect(db)
+            body = json.loads(connection.execute('SELECT body FROM settings WHERE id=1').fetchone()[0])
+            body['teamName'] = '旧本队名'
+            connection.execute('UPDATE settings SET body=? WHERE id=1', (json.dumps(body, ensure_ascii=False),))
+            connection.execute("INSERT OR REPLACE INTO workspace_meta(key,value,updated_at) VALUES('own_team_id',?,?)",
+                               (team_id, 0))
+            connection.commit()
+            connection.close()
+            identity_service.rename_team(db, team_id, name='新本队名')
+            check = sqlite3.connect(db)
+            saved = json.loads(check.execute('SELECT body FROM settings WHERE id=1').fetchone()[0])
+            check.close()
+            self.assertEqual(saved['teamName'], '新本队名')
+
+    def test_team_merge_edge_survives_ensure_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, camp, db = setup_data(Path(tmp))
+            ws = Workspace(db).ensure_schema()
+            source = ws.upsert_team(None, name='源队')
+            target = ws.upsert_team(None, name='目标队')
+            team_clusters.merge_team(db, source, target)
+            Workspace(db).ensure_schema()
+            resolution = opponent_identity.resolve_names(db)
+            self.assertEqual(resolution['canonical'][source], target)
+
 
 class ApiSyncTests(unittest.TestCase):
     def setUp(self):
@@ -184,6 +214,21 @@ class ApiSyncTests(unittest.TestCase):
         match = next(item for item in matches if item['key'] == 'db-m1')
         self.assertEqual(match['opponent'], '新对手')
         self.assertEqual(match['opponentTeamId'], body['teamId'])
+
+    def test_match_side_rename_reuses_existing_team_without_duplicate(self):
+        existing = Workspace(self.db).upsert_team(None, name='已有队')
+        connection = sqlite3.connect(self.db)
+        body = json.loads(connection.execute('SELECT body FROM matches WHERE id=?', ('m1',)).fetchone()[0])
+        body['campBp'] = {'gameSeq': '101'}
+        connection.execute('UPDATE matches SET body=? WHERE id=?',
+                           (json.dumps(body, ensure_ascii=False), 'm1'))
+        connection.commit()
+        connection.close()
+        self.serve.invalidate_snapshot()
+        response = self.client.post('/api/v3/opponent-team',
+                                    json={'key': 'db-m1', 'opponent': '已有队'})
+        self.assertEqual(response.status_code, 200, response.text[:300])
+        self.assertEqual(response.json()['teamId'], existing)
 
     def test_match_side_rename_renames_existing_team(self):
         result = team_clusters.list_teams(self.camp, self.db, '本队')

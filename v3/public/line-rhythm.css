@@ -46,10 +46,10 @@
   overflow: visible !important;
 }
 
-/* 首页时间/视图胶囊：用统一下限而不是等分空间，避免「近3天」被截成「近…」 */
+/* 首页时间/视图胶囊：保留可读下限，但不再用 96px 把整条筛选栏撑宽 */
 #app #content :is(.pbr-periods, .pbr-views) > * {
   flex: 0 0 auto !important;
-  min-inline-size: 96px !important;
+  min-inline-size: 64px !important;
   justify-content: center !important;
   overflow: visible !important;
   white-space: nowrap;
@@ -58,7 +58,7 @@
 /* ── 2. 状态徽章定宽：一行里「已完成」和「等待核实」占同一格 ─────── */
 #app #content :is(
   .bgx-status, .sb-review-badge, .sx-check-state, .comp-event-tag,
-  .mo-chip, .xw-chip, .pf-badge, .gr-active-badge, [class*='-status-badge']
+  .xw-chip, .pf-badge, .gr-active-badge, [class*='-status-badge']
 ) {
   inline-size: var(--rhythm-badge) !important;
   min-inline-size: var(--rhythm-badge) !important;
