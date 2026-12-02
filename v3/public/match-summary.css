@@ -164,6 +164,27 @@
 .md-page .ms-lane-side.foe .ms-lane-core { order: 2; }
 .md-page .ms-lane-side.foe .ms-lane-items { order: 1; }
 .md-page .ms-lane-who { display: flex; align-items: center; gap: calc(8px * var(--k)); min-width: 0; }
+/* 同一分路被营地记了多人：并列堆叠 + 冲突角标，任何一人都不能被吞掉。 */
+.md-page .ms-lane-group {
+  display: grid; gap: 1px; min-width: 0; position: relative;
+  box-shadow: inset 3px 0 0 rgba(196, 132, 36, .55);
+}
+.md-page .ms-lane-group .ms-lane-side { border-bottom: 1px dashed #e3e9ee; }
+.md-page .ms-lane-group .ms-lane-side:last-child { border-bottom: 0; }
+.md-page .ms-lane-flag {
+  display: inline-block; margin: calc(3px * var(--k)) calc(9px * var(--k)) 0;
+  padding: 1px calc(6px * var(--k)); border-radius: 999px;
+  background: rgba(196, 132, 36, .14); color: #8a5a0f;
+  font-size: max(9px, calc(8px * var(--k))); font-weight: 700; line-height: 1.5;
+  justify-self: start;
+}
+.md-page .ms-lane-warn {
+  margin: 0 0 calc(8px * var(--k)); padding: calc(8px * var(--k)) calc(11px * var(--k));
+  border-radius: calc(9px * var(--k)); background: rgba(196, 132, 36, .09);
+  border: 1px solid rgba(196, 132, 36, .28); color: #6d4a10;
+  font-size: max(11px, calc(10px * var(--k))); line-height: 1.6;
+}
+.md-page .ms-lane-warn b { color: #8a5a0f; }
 .md-page .ms-lane-side.foe .ms-lane-who { flex-direction: row-reverse; }
 .md-page .ms-lane-face {
   flex: none; width: calc(30px * var(--k)); height: calc(30px * var(--k));

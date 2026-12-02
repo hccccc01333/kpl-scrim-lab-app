@@ -444,10 +444,23 @@ export function createMatchingPage(h) {
       const ordered = rows.toSorted
         ? rows.toSorted((a, b) => laneRank(a.position) - laneRank(b.position))
         : rows.slice().sort((a, b) => laneRank(a.position) - laneRank(b.position));
+      /* 分路重复检测：营地偶尔把多人记成同一分路（自定义房间互相抢英雄/换线）。
+         这里只提示、不改数据，也不猜真实分路。 */
+      const laneCount = new Map();
+      for (const row of rows) {
+        const key = laneKey(row.position);
+        if (!key) continue;
+        laneCount.set(key, (laneCount.get(key) || 0) + 1);
+      }
+      const dupLanes = [...laneCount].filter(([, n]) => n > 1);
+      const laneWarn = dupLanes.length
+        ? `<p class="mb-lane-warn" role="note"><b>本侧分路有重复</b>：${dupLanes.map(([lane, n]) => `${esc(lane)} ${n} 人`).join('；')}。营地这一局把多人记成了同一分路，分路按原样显示、不做猜测；需要准确分路请回采集页补采。</p>`
+        : '';
       const rowsHtml = ordered.map((row) => {
         const alert = rowAlert(game, row);
-        return `<tr class="${alert ? 'is-alert' : ''}">
-          <th scope="row"><span class="mb-pos">${esc(row.position || '—')}</span></th>
+        const dup = (laneCount.get(laneKey(row.position)) || 0) > 1;
+        return `<tr class="${alert ? 'is-alert' : ''}${dup ? ' is-lane-dup' : ''}">
+          <th scope="row"><span class="mb-pos">${esc(row.position || '—')}</span>${dup ? '<span class="mb-pos-dup" title="这一侧有多名选手被记成同一分路">重复</span>' : ''}</th>
           <td><b class="mb-nick">${esc(row.name)}</b><small>${esc(row.hero || '')}</small></td>
           <td><div class="mb-match-cell">
             <select data-mb-player="${esc(game.key)}" data-mb-camp="${camp}" data-mb-slot="${row.slot}" aria-label="把 ${esc(row.name)} 匹配到选手 ID"${locked ? ' disabled' : ''}>${playerOptions(role, row.playerId, game)}</select>
@@ -462,6 +475,7 @@ export function createMatchingPage(h) {
           <button type="button" class="mb-confirm-all" data-mb-confirm-all="${esc(game.key)}" data-mb-camp="${camp}"${locked || !pendingSide.length ? ' disabled' : ''}
             aria-label="一键确认${sideLabel}的 ${pendingSide.length} 条自动匹配" title="确认本侧所有自动匹配的 ID">一键确认${pendingSide.length ? `（${pendingSide.length}）` : ''}</button>
         </header>
+        ${laneWarn}
         <div class="mb-table-wrap" role="region" tabindex="0" aria-label="${sideLabel}选手匹配">
           <table class="mb-table"><thead><tr><th scope="col">位置</th><th scope="col">游戏名</th><th scope="col">选手 ID</th><th scope="col">状态</th></tr></thead><tbody>${rowsHtml}</tbody></table>
         </div>

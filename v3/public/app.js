@@ -2414,18 +2414,31 @@ function matchPage(m) {
     return items.map(([icon, label, count]) => msResItem(icon, label, count)).join('');
   };
   const msLanes = ['对抗路', '打野', '中路', '发育路', '游走'];
-  const msLaneOf = (p) => msLanes.includes(p.position) ? p.position : '游走';
+  /* 营地偶尔会把两名选手记成同一分路（自定义房间互相抢英雄、换线都会出现）。
+     以前这里「一格一人」塞进 Map，第二个人被静默丢掉，空出的分路再显示「未匹配」，
+     看起来就是某个选手消失了。现在按分路分组，宁可并列也不吞人；认不出的分路标
+     「未标注」，不再冒充「游走」。 */
+  const MS_NO_LANE = '未标注';
+  const msLaneOf = (p) => (msLanes.includes(p.position) ? p.position : MS_NO_LANE);
   const msByLane = (camp) => {
     const map = new Map();
     const target = msCamp(camp);
     for (const p of (m.players || [])) {
       if (msCamp(p.camp) !== target) continue;
       const lane = msLaneOf(p);
-      if (!map.has(lane)) map.set(lane, p);
+      if (!map.has(lane)) map.set(lane, []);
+      map.get(lane).push(p);
     }
     return map;
   };
   const msOwnLanes = msByLane(ownCamp), msFoeLanes = msByLane(foeCamp);
+  const msLaneConflicts = [];
+  for (const [lane, list] of msOwnLanes) {
+    if (list.length > 1) msLaneConflicts.push(`我方 ${lane} ${list.length} 人`);
+  }
+  for (const [lane, list] of msFoeLanes) {
+    if (list.length > 1) msLaneConflicts.push(`对方 ${lane} ${list.length} 人`);
+  }
   const msMaxDamage = Math.max(1, ...(m.players || []).map((p) => Number(p.damage) || 0));
   const msMaxGold = Math.max(1, ...(m.players || []).map((p) => Number(p.gold) || 0));
   const msBar = (value, max) => {
@@ -2462,28 +2475,43 @@ function matchPage(m) {
       : '<span class="ms-lane-items is-empty" title="本局没有出装记录">装备未采集</span>';
   };
   /* 双方英雄下方统一放金币，装备贴着中线留白摆放。 */
-  const msLaneSide = (p, side, value, max) => p
-    ? `<div class="ms-lane-side ${side}">
+  const msLaneSideOne = (p, side, max) => `<div class="ms-lane-side ${side}">
         <div class="ms-lane-core">
           <div class="ms-lane-who">${portrait(p.hero, 'ms-lane-face')}<span><b>${esc(p.hero || '—')}</b><small>${esc(p.label || p.nickname || '—')}</small><em>${msKda(p)}</em></span></div>
-          <div class="ms-lane-stat"><b>${fmt(value)}</b><i style="--w:${msBar(value, max)}"></i></div>
+          <div class="ms-lane-stat"><b>${fmt(p.gold)}</b><i style="--w:${msBar(p.gold, max)}"></i></div>
         </div>
         ${msLaneItems(p)}
-      </div>`
-    : `<div class="ms-lane-side ${side} is-empty"><div class="ms-lane-core"><div class="ms-lane-who"><span><b>未匹配</b><small>—</small></span></div><div class="ms-lane-stat"><b>—</b></div></div></div>`;
+      </div>`;
+  const msLaneSide = (list, side, max) => {
+    const arr = list || [];
+    if (!arr.length) {
+      return `<div class="ms-lane-side ${side} is-empty"><div class="ms-lane-core"><div class="ms-lane-who"><span><b>未匹配</b><small>—</small></span></div><div class="ms-lane-stat"><b>—</b></div></div></div>`;
+    }
+    const body = arr.map((p) => msLaneSideOne(p, side, max)).join('');
+    if (arr.length === 1) return body;
+    /* 同一分路多人：并列显示 + 角标，提示这多半是营地记串了，不做猜测。 */
+    return `<div class="ms-lane-group is-conflict">
+      <span class="ms-lane-flag" role="note">分路冲突 · ${arr.length} 人</span>
+      ${body}
+    </div>`;
+  };
   /* 详细数据不跳页签：五条对位卡片预先渲染在各自行下方，点按钮只展开这一路。 */
   const msLaneViews = (m.players || []).length && typeof mods.deep.laneViews === 'function'
     ? mods.deep.laneViews(m.players, own, m.duration, m.replay?.kills) : {};
-  const msLaneRows = (m.players || []).length ? msLanes.map((lane) => {
-    const a = msOwnLanes.get(lane), b = msFoeLanes.get(lane);
-    if (!a && !b) return '';
+  const msLaneRows = (m.players || []).length ? [...msLanes, MS_NO_LANE].map((lane) => {
+    const a = msOwnLanes.get(lane) || [], b = msFoeLanes.get(lane) || [];
+    if (!a.length && !b.length) return '';
     return `<div class="ms-lane-row">
-      ${msLaneSide(a, 'own', a?.gold, msMaxGold)}
+      ${msLaneSide(a, 'own', msMaxGold)}
       <div class="ms-lane-mid"><b>${lane}</b><button type="button" class="ms-lane-more" data-ms-lane="${esc(lane)}" aria-expanded="false">详细数据 <span aria-hidden="true">›</span></button></div>
-      ${msLaneSide(b, 'foe', b?.gold, msMaxGold)}
+      ${msLaneSide(b, 'foe', msMaxGold)}
     </div>
     <div class="ms-lane-detail" data-ms-lane-detail="${esc(lane)}" hidden>${msLaneViews[lane] || '<p class="ms-lane-detail-empty">这路没有对位数据。</p>'}</div>`;
   }).join('') : '';
+  /* 分路冲突提示：把这局挑出来，让教练知道该回采集页补，而不是对着错格子分析。 */
+  const msLaneWarn = msLaneConflicts.length
+    ? `<p class="ms-lane-warn" role="note"><b>本局分路有重复</b>：${msLaneConflicts.map(esc).join('；')}。营地这一局把多个人记成了同一分路，系统按原样并列显示、不做猜测；如需准确分路请回采集页补采。</p>`
+    : '';
   const msDraft = draft ? `
     <div class="ms-draft">
       <div class="ms-draft-row is-pick"><div class="ms-heroes own">${msStrip(draft?.picks?.[ownSideKey] || [], 'pick')}</div><span class="ms-draft-label">Pick</span><div class="ms-heroes foe">${msStrip(draft?.picks?.[enemySideKey] || [], 'pick')}</div></div>
@@ -2518,6 +2546,7 @@ function matchPage(m) {
       </div>
       <div class="dv-claim ms-claim"><h1>${claimHtml}</h1><p>${esc(heroFact)}</p></div>
       ${msDraft}
+      ${msLaneWarn}
       ${msLaneRows ? `<div class="ms-lanes"><div class="ms-lanes-head"><span>金币</span><span>对位</span><span>金币</span></div>${msLaneRows}</div>` : '<div class="ms-lanes-empty">暂无十人面板数据。</div>'}
     </div>
   </section>`;
