@@ -1,4 +1,4 @@
-"""选手赛训级对局分析：对位、资源定位与教练视角洞察。
+﻿"""选手赛训级对局分析：对位、资源定位与教练视角洞察。
 
     python tools/camp_insights.py 540599032 [--refresh-list]
 
@@ -8,8 +8,10 @@
   × 公开接口 matchInfo（对手英雄名，缓存 data/official_replays/）
   → 赛训级聚合（对位/资源定位/画像）→ 自包含 HTML（双主题）。
 
-口径说明：同序位对位 = blueRoles[i] 对 redRoles[i]（camp 数组顺序），
-该假设需在训练赛样本上验证后再用于结论。
+口径说明：对位按 **position（分路）** 配对，不按数组下标。营地两侧的
+blueRoles/redRoles 数组顺序并不按分路排（90 局 180 个阵营里按 position
+升序的是 0 个），而且两侧顺序互不相同，按下标配对等于随机找一个对手比。
+若某一路在对面出现多人或没有对应人，则对位留空标「未标注」，不猜。
 """
 import json
 import os
@@ -112,6 +114,21 @@ def load_curve(game_seq: str, camp: str):
     return [round(value if camp == 'blue' else -value, 1) for value in diffs]
 
 
+def _pair_opponent(me_position, opp_roles):
+    """按分路配对对手，不按数组下标。
+
+    营地两侧数组顺序互不一致（实测 90 局 180 个阵营里，按 position 升序排的
+    是 0 个），按下标配对等于随手挑一个对手比。这里要求对面同一路**恰好一个**
+    人才算对位；对面同一路有两人或压根没人，就返回 None 由上层标「未标注」，
+    宁可空着也不编一个对手出来。
+    """
+    if me_position is None or me_position == '':
+        return None
+    matched = [role for role in (opp_roles or [])
+               if (role.get('battleRecords') or {}).get('position') == me_position]
+    return matched[0] if len(matched) == 1 else None
+
+
 def load_matches(camp_user_id: str, refresh: bool = False):
     entries = fetch_list(camp_user_id, refresh)
     by_seq = {str(entry.get('gameSeq') or ''): entry for entry in entries}
@@ -136,13 +153,14 @@ def load_matches(camp_user_id: str, refresh: bool = False):
                 ten_money.append(money)
                 if str(basic.get('roleId') or '') == str(head.get('roleId') or ''):
                     me_role = {'camp': camp, 'index': index, 'basic': basic,
+                               'position': (role.get('battleRecords') or {}).get('position'),
                                'stats': role.get('battleStats') or {}}
                 elif me_role and camp == me_role['camp']:
                     team_money += money
         if not me_role:
             continue
         opp_roles = data.get('redRoles' if me_role['camp'] == 'blue' else 'blueRoles') or []
-        opp_role = opp_roles[me_role['index']] if me_role['index'] < len(opp_roles) else None
+        opp_role = _pair_opponent(me_role.get('position'), opp_roles)
         opp_basic = (opp_role or {}).get('basicInfo') or {}
         opp_stats = (opp_role or {}).get('battleStats') or {}
         stats = me_role['stats']
@@ -321,7 +339,7 @@ def svg_lane_diff(matches, width=640, height=190):
     parts.append(f'<text x="0" y="{zero + inner_h / 2:.0f}" font-size="10" fill="var(--muted)">'
                  f'-{scale / 1000:.0f}k</text>')
     parts.append(f'<text x="{width - 20}" y="{zero - 6:.0f}" font-size="11" fill="var(--muted)" '
-                 f'text-anchor="end">同序位经济差（正=压钱）</text>')
+                 f'text-anchor="end">同分路经济差（正=压钱）</text>')
     parts.append('</svg>')
     return ''.join(parts)
 
@@ -431,7 +449,7 @@ def build_report(camp_user_id: str, agg) -> str:
     insights = [
         f"资源定位：十人经济排名平均 {totals['econRank']:.1f}（1=全场最高）,"
         f"对局内经济占比均值 {totals['econPct']:.0f}%",
-        f"对位强度：同序位对位压钱胜率 {totals['laneWinRate']:.0f}%"
+        f"对位强度：同分路对位压钱胜率 {totals['laneWinRate']:.0f}%"
         + (f"；对 {best_lane['opp']} 场均压 {best_lane['avgDiff']:.0f} 金最狠" if best_lane else ''),
         (f"被压制点：对 {worst_lane['opp']} 场均落后 {abs(worst_lane['avgDiff']):.0f} 金"
          if worst_lane and worst_lane['avgDiff'] < 0 else ''),
@@ -489,12 +507,12 @@ th{{background:var(--card);font-weight:500}}
 </style></head><body>
 <h1>赛训对位分析 · {esc(camp_user_id)}</h1>
 <p class="sub">生成于 {datetime.now().strftime('%Y-%m-%d %H:%M')} ·
-{totals['games']} 局完整十人面板 · 口径：同序位对位 = blueRoles[i] 对 redRoles[i]（待训练赛样本验证）</p>
+{totals['games']} 局完整十人面板 · 口径：同分路对位：按 position 配对，对面同一路多人或无人时留空</p>
 {insight_html}
 
-<h2>对位趋势（同序位经济差）</h2>
+<h2>对位趋势（同分路经济差）</h2>
 <div class="panel">{lane_diff_chart}
-<p class="helper">每局本人经济 − 对方同序位经济。正柱=压钱，负柱=被压。
+<p class="helper">每局本人经济 − 对方同分路经济。正柱=压钱，负柱=被压。
 配合胜率看：压钱但输的局，问题通常不在对线。</p></div>
 
 <h2>对位英雄战绩</h2>
@@ -520,7 +538,7 @@ th{{background:var(--card);font-weight:500}}
 <div class="cards">
   <div class="card"><div class="label">十人经济排名均值</div><div class="value">{totals['econRank']:.1f}</div></div>
   <div class="card"><div class="label">队内经济占比</div><div class="value">{totals['econPct']:.0f}%</div></div>
-  <div class="card"><div class="label">同序位压钱胜率</div><div class="value">{totals['laneWinRate']:.0f}%</div></div>
+  <div class="card"><div class="label">同分路压钱胜率</div><div class="value">{totals['laneWinRate']:.0f}%</div></div>
   <div class="card"><div class="label">场均评分</div><div class="value">{totals['grade']:.1f}</div></div>
   <div class="card"><div class="label">场均对英雄输出</div><div class="value">{totals['damage'] / 1000:.1f}k</div></div>
   <div class="card"><div class="label">场均承伤</div><div class="value">{totals['taken'] / 1000:.1f}k</div></div>

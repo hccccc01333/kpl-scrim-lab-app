@@ -98,6 +98,8 @@ SCRIPTS_SHIP = [
     # 现场排查用：对手归属链路诊断与工作区一致性巡查（都只读，不改数据）。
     'scripts/diagnose_team_resolution.py',
     'scripts/audit_workspace_data.py',
+    # 营地分路体检：只读，列出分路重复/缺失/与选手历史不符的局。
+    'scripts/audit_camp_lanes.py',
     # 更新通道诊断：逐条探测镜像、给出最终判定（客户端只说「已是最新」时用）。
     'scripts/diagnose_update_channel.py',
 ]
