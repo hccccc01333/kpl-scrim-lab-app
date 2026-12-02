@@ -185,7 +185,10 @@ def resolve_names(db_path):
     """
     def build():
         overrides = team_clusters.load_overrides(db_path)
-        workspace = team_clusters.load_workspace_teams(db_path)
+        # 归档（软删除）的卡不再作为可选对手，但它打过的那段历史仍要用真名显示。
+        # names / aliases 只服务「显示与分组」，新对局归谁仍由 card_team_by_seq
+        # 的活跃卡口径决定，所以这里读归档不会把删掉的卡复活成可选对象。
+        workspace = team_clusters.load_workspace_teams(db_path, include_archived=True)
         ws_aliases, old_ids = _workspace_aliases(db_path)
         ids = sorted(set(overrides) | set(workspace) | set(ws_aliases) | set(old_ids) | set(old_ids.values()))
         canonical = {key: _canonical(key, overrides, old_ids) for key in ids}

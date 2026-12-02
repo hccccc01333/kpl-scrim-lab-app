@@ -144,6 +144,26 @@ def classify(seq, channel_key, own_id, team_rows, meta_ids, record_ids):
     return 'ok', tid, name
 
 
+def page_view(db: Path, camp_dir: Path) -> dict:
+    """页面口径：战队分析最终会显示的队名（聚类 + 合并 + 归档取名）。
+
+    数据库归属为空，不代表页面一定显示「未确认对手」：签名簇可能已经合并进
+    某张战队卡，而卡即便被删除，它的名字仍然用于这段历史。诊断结论必须和
+    页面一致，否则赛训组照着脚本去补匹配，补完页面上什么都没变。
+    """
+    try:
+        import team_clusters  # noqa: PLC0415
+        report = team_clusters.list_teams(camp_dir, db)
+    except Exception as error:  # noqa: BLE001
+        return {'error': str(error), 'bySeq': {}, 'pending': 0}
+    by_seq: dict[str, str] = {}
+    for team in report.get('teams') or []:
+        name = str(team.get('displayName') or '')
+        for seq in team.get('seqs') or []:
+            by_seq[str(seq)] = name
+    return {'bySeq': by_seq, 'pending': int((report.get('summary') or {}).get('pending') or 0)}
+
+
 def diagnose(db: Path, camp_dir: Path) -> dict:
     connection = connect(db)
     try:
@@ -155,8 +175,17 @@ def diagnose(db: Path, camp_dir: Path) -> dict:
             own_id = ''
         team_rows, seq_to_channel, meta_ids, record_ids = collect(connection, own_id)
         panel_seq_set, panel_note = panel_seqs(camp_dir)
+        # 采集页删除过的局不参与分析：营地同步会把面板拉回来，但用户已经明确
+        # 删掉了。不剔掉的话，这些局会被误报成「没匹配过对手」，让赛训组去补
+        # 一堆早就删了的对局。
+        try:
+            import team_clusters  # noqa: PLC0415
+            team_clusters.sync_deleted_seqs(camp_dir, db)
+            deleted = team_clusters.load_deleted_seqs(camp_dir)
+        except Exception:  # noqa: BLE001 - 标不出来就只按数据库诊断
+            deleted = set()
 
-        all_seqs = sorted(set(seq_to_channel) | panel_seq_set)
+        all_seqs = sorted((set(seq_to_channel) | panel_seq_set) - deleted)
         buckets: dict[str, list] = {}
         for seq in all_seqs:
             status, tid, name = classify(seq, seq_to_channel.get(seq), own_id,
@@ -194,9 +223,11 @@ def diagnose(db: Path, camp_dir: Path) -> dict:
         'panelSeqs': len(panel_seq_set),
         'channelSeqs': len(seq_to_channel),
         'totalSeqs': len(all_seqs),
+        'deletedSeqs': sorted(deleted),
         'buckets': buckets,
         'invisibleAssignments': invisible,
         'inconsistentAssignments': inconsistent,
+        'page': page_view(db, camp_dir),
     }
 
 
@@ -207,6 +238,10 @@ def print_report(report: dict) -> None:
         print(f"  说明：{report['campDirNote']}")
     print(f"本队 ID：{report['ownTeamId'] or '（未设置）'}")
     print(f"面板 seq：{report['panelSeqs']} 个 / channels 能对上：{report['channelSeqs']} 个 / 合计：{report['totalSeqs']} 个")
+    deleted = report.get('deletedSeqs') or []
+    if deleted:
+        shown = '、'.join(deleted[:6]) + (' …' if len(deleted) > 6 else '')
+        print(f"已删除 {len(deleted)} 局：采集页删过，不再参与战队分析 —— {shown}")
     print('-' * 78)
 
     problems = 0
@@ -239,6 +274,25 @@ def print_report(report: dict) -> None:
             print(f"      seq={item['seq']}  channel={item['channelTeam']}  camp={item['campTeam']}")
 
     print('-' * 78)
+    page = report.get('page') or {}
+    if page.get('error'):
+        print(f'页面口径暂时算不出来（{page["error"]}），以下只按数据库判断。')
+    by_seq = page.get('bySeq') or {}
+    missing = sorted(seq for seq, name in by_seq.items() if not name)
+    if by_seq:
+        print(f'页面口径：{len(by_seq) - len(missing)} 局显示真实队名，'
+              f'{len(missing)} 局仍是「未确认对手」')
+        for seq in missing[:8]:
+            print(f'      seq={seq}')
+        print('-' * 78)
+        if not missing:
+            print('结论：战队分析页所有对局都能显示真实队名。')
+        else:
+            print(f'结论：页面仍有 {len(missing)} 局显示「未确认对手」——')
+            print('      这些局既没有归属、也没有合并进任何一张卡；'
+                  '去「工作台 → 对手归属」给它们建卡/合并即可。')
+        return
+
     if problems == 0 and not report['invisibleAssignments'] and not report['inconsistentAssignments']:
         print('结论：链路完整，战队分析页应该能显示真实队名。')
         print('      若页面仍显示未命名，问题在渲染层或缓存层，请清 data/.studio-cache 后重启再试。')

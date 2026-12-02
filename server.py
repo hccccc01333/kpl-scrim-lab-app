@@ -2824,6 +2824,14 @@ async def camp_delete_match(request: Request):
             cached = _camp_detail_path(seq)
             if cached.is_file():
                 cached.unlink()
+            # 营地同步会把这块面板重新拉回来，所以要额外落一个删除标记：
+            # 读面板的分析功能（战队分析/BP/对手分析）据此忽略这一局。没有
+            # 这一步，删掉的局会带着空归属又冒出来，显示成「未确认对手」。
+            try:
+                import team_clusters
+                team_clusters.mark_deleted_seqs(cached.parent, [seq])
+            except Exception:  # noqa: BLE001 - 标记失败不该让删除本身报错
+                pass
         # 赛事的「关键对局」也可能指着这条，一起摘掉，避免赛事页留下断链。
         for comp in c.execute('SELECT id, key_match_keys FROM competitions').fetchall():
             try:
