@@ -5909,7 +5909,10 @@ def _camp_records():
                 stats = item['stats']
                 nickname = _camp_name(item['basic'].get('roleName'))
                 account_id = str(item['basic'].get('playerId') or '').strip()
-                lane = _CAMP_LANES.get(_camp_number(item['record'].get('position')))
+                # 分路缺失（营地没给 position）不再整局丢弃：以前 `if not lane: continue`
+                # 会把这一局和这名选手的英雄一起吞掉，表现成「英雄池少英雄、出场数少」。
+                # position 缺失不等于这局不存在，标成「未标注」单独统计。
+                lane = _CAMP_LANES.get(_camp_number(item['record'].get('position'))) or '未标注'
                 hero = (item['record'].get('usedHero') or {}).get('heroName') or ''
                 side = 'own' if camp == own_camp else 'enemy'
                 match_key = game['match'] or f'camp:{path.stem}'
@@ -5919,7 +5922,7 @@ def _camp_records():
                 mapped = accounts.get(account_id) if account_id else None
                 canonical_name = (identity and identity.get('name')) or (mapped.get('name') if mapped else '') or nickname
                 name = canonical_name
-                if not name or not lane:
+                if not name:
                     continue
                 kills = _camp_number(stats.get('killCnt')) or 0
                 deaths = _camp_number(stats.get('deadCnt')) or 0
@@ -6414,6 +6417,9 @@ def _hero_meta():
             meta[hero] = {
                 'type': item.get('defaultType') or '',
                 'lane': item.get('defaultLane') or '',
+                # 每个分路对应的职业类型（铠：对抗路=战边、打野=战野）。
+                # 职业构成按本局分路取，不再一律用默认类型。
+                'lanes': item.get('lanes') or {},
                 'compat': item.get('compat') or '',
                 'caps': [_CAPABILITY_CN[key] for key, value in roles.items() if value],
                 'control': 1 if matrix.get('控制') else 0,
@@ -6697,6 +6703,11 @@ def _player_detail(name):
         foe_jungler = next((cell for cell in foe_side if cell['lane'] == '打野'), None)
         foe_jungle_gold = (foe_jungler or {}).get('monsterCoin')
         tag = meta.get(row.get('hero') or '') or {}
+        # 职业构成按「这一局实际分路」取类型：铠打野算战野、打对抗路算战边。
+        # 标签没给该分路的映射时回落到英雄默认类型，否则一个打野的英雄池会
+        # 全被算成边路职业（铠=战边、夏侯惇=坦边），看着像打错了位置。
+        lane_types = tag.get('lanes') or {}
+        hero_type = lane_types.get(row.get('lane') or '') or tag.get('type') or ''
         item = dict(row)
         # 逐局事实保留原游戏名供追溯，页面上的名字一律换成选手ID。
         item['gameName'] = row.get('name') or ''
@@ -6706,7 +6717,7 @@ def _player_detail(name):
             'match': game.get('match') or '', 'ownCamp': game.get('ownCamp') or '',
             'opponentTeam': game.get('opponent') or '',
             'enemyJungleGoldAvg': foe_jungle_gold,
-            'heroType': tag.get('type') or '', 'heroDefaultLane': tag.get('lane') or '',
+            'heroType': hero_type, 'heroDefaultLane': tag.get('lane') or '',
             'heroCompat': tag.get('compat') or '', 'caps': tag.get('caps') or [],
             'heroControl': tag.get('control') or 0, 'heroSupport': tag.get('support') or 0,
             'mates': compact([cell for cell in own_side if cell['name'] != row['name']], row['gameId']),
