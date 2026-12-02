@@ -1,27 +1,24 @@
 {
   "schema": 1,
-  "version": "3.5.8",
-  "publishedAt": "2026-12-01T13:58:11+08:00",
+  "version": "3.5.9",
+  "publishedAt": "2026-12-02T11:11:18+08:00",
   "channel": "stable",
   "minVersion": "3.5.5",
   "notes": [
-    "**修复「匹配过了，战队分析页还是未命名」**：同一局在库里有 `channel-<id>`（营地流水）和 `camp:<seq>`（逐局面板）两种 key，匹配页点哪一行就只写哪一行，而战队分析页以前只认 `channel-<id>`；现在两种都认，写在哪一条都能显示真实队名。",
-    "**匹配保存补上队名文本**：以前只落对手 ID、不落队名文本，导致所有「按文本分组」的页面（对手分析、系列赛洞察、周报）把已经匹配好的局算成「未命名对手」，看起来像从没匹配过。现在保存时按战队主数据一并写入队名。",
-    "**同一局两条记录一起写**：匹配保存同时更新 `channel-*` 与 `camp:<seq>`，不会再出现一条有归属、另一条空白，各页面读到的对手终于一致。",
-    "**启动自动自愈历史遗留**：每次启动自动补齐「有对手 ID 但没有队名」和「只写了一种 key」的历史行；只补空值、不覆盖已有值，可反复执行。",
-    "**工作区快照缓存加命名口径版本位**：升级后不再反序列化到带旧「待命名战队 #N」的落盘快照，改名/合并后页面立即刷新。",
-    "**新增两个只读诊断工具**：`scripts/diagnose_team_resolution.py` 逐局重放「面板 → 渠道 → 匹配 → 战队主数据」四步链路，指出断在哪一步；`scripts/audit_workspace_data.py` 做 13 类一致性巡查，覆盖占位战队、悬空 ID、文本未同步、双记录只写一条等历史脏数据。",
-    "**数据安全**：两个工具都以只读方式打开数据库（`mode=ro`），不会改动任何业务数据；自愈只填空值。"
+    "**英雄职业构成按本局分路计算**：铠打野算「战野」、打对抗路算「战边」。以前一律用英雄的默认类型，导致一个打野选手的英雄池里出现一堆战边/坦边，看起来像打错了位置；现在优先取规则中心英雄标签里「该分路对应的类型」，没有映射时才回落默认类型。",
+    "**营地分路缺失不再整局丢弃**：以前营地没给 `position` 时，这一局的十人记录会被整体跳过 —— 表现是英雄池少了英雄（比如打过的英雄查不到）、出场局数比实际少。现在这一局保留并标成「未标注」，分路筛选里可单独查看，不再连人带局一起消失。",
+    "**删除对局会自动解散被删空的编组**：BO3/BO5 里最后一局被删掉后，0 局的编组框自动解散，不用再手动去删。只处理「本次删除把它删空了」的编组；本来就空的（刚建还没排局）不动，对局已被别处引用时也不删。采集页提示会说明解散了几个编组。",
+    "**新增克制关系时提示重复**：保存前先跟已有记录比对，攻方 → 受方完全相同就弹确认 —— 可以返回修改，或直接去编辑已有那条；编辑某条时不会跟自己比。以前重复条目会被静默加进去，同一条克制关系记两遍，分析时取哪条说不清。"
   ],
   "patch": {
-    "url": "https://github.com/hccccc01333/kpl-scrim-lab-app/releases/download/v3.5.8/patch-3.5.8.zip",
-    "sha256": "961cc022243bbd86af5f14238f257c50ad5800c41d9283ca93d36aa1d786bb0e",
-    "size": 56304668,
+    "url": "https://github.com/hccccc01333/kpl-scrim-lab-app/releases/download/v3.5.9/patch-3.5.9.zip",
+    "sha256": "05e8e937ac301616384d71759216097752abb8019290fd2016d8d90132471f52",
+    "size": 56349728,
     "files": [
       {
         "path": "CHANGELOG.md",
-        "sha256": "750976673fc2899dcca954b461981b21a04c0c1b6547106aa1e5dcfe071e617d",
-        "size": 310034
+        "sha256": "f928ff9fd367c40171ac364476ba85cd46db79b468b2eec14a8113dd3e5f4fbe",
+        "size": 311446
       },
       {
         "path": "analysis_api.py",
@@ -55,23 +52,33 @@
       },
       {
         "path": "clean_bundle.part01",
-        "sha256": "26effd309c324e47b0f5919fa66b0b79d02881f9913aa8564633644ae5bda8bb",
+        "sha256": "805328dc70425a937ced10dc2f62c593ff1e5f49342dccedf677df3b66574955",
         "size": 41943040
       },
       {
         "path": "clean_bundle.part02",
-        "sha256": "0428221e2f00da80e75129325beb0ba1d741ec3aea93c948c3b44a356e69b555",
-        "size": 14198864
+        "sha256": "88853ddbbee2e3d1a4608d9dea6c077eb7ea91cb677b8c6d188ea19d1e932a51",
+        "size": 14221930
       },
       {
         "path": "clean_request.json",
-        "sha256": "53be2edf211469461ff5723bbbc296936cae960099f9b2f57281210043242105",
+        "sha256": "f2ac7029d7c878caf8c3404aa9fac3eadf17d33d3a439f9b560723cac9eef952",
         "size": 528
       },
       {
         "path": "data_source_health.py",
         "sha256": "de4082f67be4dc958c42b3645cf848a70040c5af896053ab284a7da85dfb9014",
         "size": 23729
+      },
+      {
+        "path": "datapack.py",
+        "sha256": "92d896bbeda405f587e03f4e7bb7667e48b55f80d1d5a22b5fd0e4f8c22c85da",
+        "size": 24858
+      },
+      {
+        "path": "datapack_api.py",
+        "sha256": "450729789beb0cdc21086f67c1924a17fc0b3f91bac8f095b981e3cbc22a0fab",
+        "size": 4899
       },
       {
         "path": "datasource_graph.py",
@@ -125,18 +132,23 @@
       },
       {
         "path": "scripts/diagnose_team_resolution.py",
-        "sha256": "213cdc767d27424705202bf7e0779b2ae11264b8b7796f32c86a81aebe9edf8f",
-        "size": 12051
+        "sha256": "cf85f43ce23898ad859b9438f27b2e740546eff3dd35dea8ddde3110235376c7",
+        "size": 11392
+      },
+      {
+        "path": "scripts/diagnose_update_channel.py",
+        "sha256": "c92e59438a89b957f0f5df16201c663a7e92c7adc0a3160e7d55833ebd896a03",
+        "size": 7361
       },
       {
         "path": "scripts/make_release.py",
-        "sha256": "55725476a2d53de0aea5fe4bba76beabcdfe77919f241552a1a8770000958b22",
-        "size": 41577
+        "sha256": "daa771c72fca42e768bbe73233a727bf09e7ab76f208717f6365144a771e3e51",
+        "size": 41734
       },
       {
         "path": "server.py",
-        "sha256": "dc4c5c5f9d1a366584bf6b6e5d99e6faded8d16d0599c2925687d410bc8f5e78",
-        "size": 239835
+        "sha256": "3b8be09a25e7e37372cd37739df06d1531c5480b48445e97ec1f1371c40c84d1",
+        "size": 242273
       },
       {
         "path": "studio_api.py",
@@ -220,8 +232,8 @@
       },
       {
         "path": "v3/public/capture-page.js",
-        "sha256": "1bdd9ead1dcb335e9e866b79007d13c0ba733116ab1211969b79a0154068fc3e",
-        "size": 139972
+        "sha256": "48f7f67fbbbef89b44db35b0055f19f14e1eb14b9fed264f6559387275a7ebcb",
+        "size": 140128
       },
       {
         "path": "v3/public/coach-viz.js",
@@ -269,6 +281,16 @@
         "size": 117576
       },
       {
+        "path": "v3/public/datapack-page.js",
+        "sha256": "3c4e55ccb94d1930f64efe5c05830af6837438dddfcdb1ed7004346e7590c24d",
+        "size": 11216
+      },
+      {
+        "path": "v3/public/datapack-panel.css",
+        "sha256": "f95dec6034b80c683a2607c481f124bcb0673a49429aefec07d14e94e6aa3a03",
+        "size": 5612
+      },
+      {
         "path": "v3/public/datasource-page.js",
         "sha256": "c3e964e1d14bf00e61597a41d332321998168b489c16f7fe316eef7c20bb7f00",
         "size": 49442
@@ -280,8 +302,8 @@
       },
       {
         "path": "v3/public/docs-page.js",
-        "sha256": "1dec5b83159a5ce4252b326c698ea5b37119bae5728af2222e3f66ed87a70370",
-        "size": 14388
+        "sha256": "32ecf3616a0e07816f238aa24c2da0162474ddc5698c51c8d370f1a80111faea",
+        "size": 15122
       },
       {
         "path": "v3/public/feature-sections.js",
@@ -315,8 +337,8 @@
       },
       {
         "path": "v3/public/index.html",
-        "sha256": "43b7518b3edaef02972bd2e829f4c5699553d5340d39b3f8864c7adb9cd8bc44",
-        "size": 6079
+        "sha256": "d762206eb4be760e2226972832d305dc406627972ccba7c6e56d09be8ec0fdce",
+        "size": 6268
       },
       {
         "path": "v3/public/interface.css",
@@ -475,8 +497,8 @@
       },
       {
         "path": "v3/public/rules-center.js",
-        "sha256": "25f62e730bacb87828233a67b11550ec31fcc33f8c6a8700aa25f30571533290",
-        "size": 65478
+        "sha256": "8f88334837fedaeb839c49815f8c6bd2bc696ce7dfb97b40d1650fb4e8e736c3",
+        "size": 66907
       },
       {
         "path": "v3/public/series-builder.js",
@@ -570,13 +592,13 @@
       },
       {
         "path": "v3/serve.py",
-        "sha256": "c57387af0d7c51c32478b81cca15f0a987239cea4bdc988d05cffd03cb876943",
-        "size": 382720
+        "sha256": "70ca137778cb73c62ab451b8205a6033c1db38953e56bf37d01eca2e28e3e32e",
+        "size": 383727
       },
       {
         "path": "version.py",
-        "sha256": "7e1ef490154e33661fac658919fcb637a4346fd499a78007df5864c2ab161b70",
-        "size": 352
+        "sha256": "969c9f977f3d140c619a5680078cf33afbbf966a97e1d90848d523f1b344e4cb",
+        "size": 361
       },
       {
         "path": "workbench_api.py",
@@ -591,11 +613,11 @@
     ],
     "remove": []
   },
-  "releaseName": "3.5.8：对手归属读写对齐与启动自愈",
-  "releaseDate": "2026-12-01",
+  "releaseName": "3.5.9：职业按分路统计、删局自动解散编组",
+  "releaseDate": "2026-12-02",
   "full": {
-    "url": "https://github.com/hccccc01333/kpl-scrim-lab-app/releases/download/v3.5.8/KPL-Scrim-Lab-3.5.8-full.zip",
-    "sha256": "c8cd0dd7368cafea49ffbbefa9abd2c915b7980a474f58a865fc3db2d58db167",
-    "size": 178323567
+    "url": "https://github.com/hccccc01333/kpl-scrim-lab-app/releases/download/v3.5.9/KPL-Scrim-Lab-3.5.9-full.zip",
+    "sha256": "44ce8a5da580606a5f2842fc36bcd04098407df13789bfcdbbe778c175276237",
+    "size": 178346374
   }
 }
