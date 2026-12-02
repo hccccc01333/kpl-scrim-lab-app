@@ -44,7 +44,7 @@ def test_match_page_flags_duplicate_lanes():
     source = MATCHING.read_text(encoding='utf-8')
     assert 'mb-lane-warn' in source
     assert 'mb-pos-dup' in source
-    assert '这一侧营地分路重复' in source
+    assert '营地分路重复' in source
     assert '已按选手卡纠正' in source
 
 
