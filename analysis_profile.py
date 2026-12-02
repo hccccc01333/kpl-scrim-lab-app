@@ -257,6 +257,10 @@ def group_by_opponent(rows, camp_dir, db_path):
 
 
 def profiles(camp_dir, db_path, *, min_games=3):
+    import team_clusters  # noqa: PLC0415 - 避免模块级循环导入
+    # 已被采集页删除的对局不进对手画像：先按变更日志补齐删除标记，
+    # load_rows 读面板时会把它们剔掉，否则删过的局会一直挂在「未确认对手」下。
+    team_clusters.sync_deleted_seqs(camp_dir, db_path)
     rows = load_rows(camp_dir)
     teams = group_by_opponent(rows, camp_dir, db_path)
     result = opponent_profiles(rows, teams, min_games=min_games)

@@ -248,7 +248,13 @@ def load_panels(camp_dir, *, year=None):
     camp_dir = Path(camp_dir)
     if not camp_dir.is_dir():
         return panels, rows
+    # 采集页删除过的局不参与分析：营地同步会把面板拉回来，这里按删除标记跳过，
+    # 否则删掉的局会以「未确认对手」的身份重现到对局档案与简报里。
+    from team_clusters import load_deleted_seqs  # 局部导入，避开模块级循环依赖
+    removed = load_deleted_seqs(camp_dir)
     for path in sorted(camp_dir.glob('*.json')):
+        if removed and path.stem in removed:
+            continue
         payload = read_json(path)
         data = payload.get('data') if isinstance(payload, dict) else None
         if not isinstance(data, dict):
