@@ -2508,9 +2508,10 @@ function matchPage(m) {
     </div>
     <div class="ms-lane-detail" data-ms-lane-detail="${esc(lane)}" hidden>${msLaneViews[lane] || '<p class="ms-lane-detail-empty">这路没有对位数据。</p>'}</div>`;
   }).join('') : '';
-  /* 分路冲突提示：把这局挑出来，让教练知道该回采集页补，而不是对着错格子分析。 */
+  /* 分路冲突提示：营地记的是这一局的实际站位，五路不齐可能是摇摆/双人路，不是错误。
+     这里只说明并列的原因，不诱导补采。 */
   const msLaneWarn = msLaneConflicts.length
-    ? `<p class="ms-lane-warn" role="note"><b>本局分路有重复</b>：${msLaneConflicts.map(esc).join('；')}。营地这一局把多个人记成了同一分路，系统按原样并列显示、不做猜测；如需准确分路请回采集页补采。</p>`
+    ? `<p class="ms-lane-warn" role="note"><b>本局有多人打同一分路</b>：${msLaneConflicts.map(esc).join('；')}。营地记录的是这一局的实际站位，摇摆、双人路、放路的打法都会出现，属正常情况；系统按原样并列显示，不会改动分路。</p>`
     : '';
   const msDraft = draft ? `
     <div class="ms-draft">

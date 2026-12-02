@@ -1,4 +1,4 @@
-"""分路冲突口径守门：同一分路多人时不许丢人、不许把未知分路当游走。
+﻿"""分路冲突口径守门：同一分路多人时不许丢人、不许把未知分路当游走。
 
 背景（赛训组真机反馈）：营地面板里同一阵营偶尔出现两个「对抗路」，从来没有「中路」。
 原因是自定义房间会互相抢英雄/换线，采集侧的分路字段会记串。
@@ -44,8 +44,8 @@ def test_match_page_flags_duplicate_lanes():
     source = MATCHING.read_text(encoding='utf-8')
     assert 'mb-lane-warn' in source
     assert 'mb-pos-dup' in source
-    assert '本侧分路有重复' in source
-    assert '不做猜测' in source
+    assert '本侧有多人同分路' in source
+    assert '按原样显示' in source
 
 
 def test_styles_exist_for_conflict_states():

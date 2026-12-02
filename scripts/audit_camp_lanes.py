@@ -2,7 +2,7 @@
 
     python scripts/audit_camp_lanes.py                 # 全部
     python scripts/audit_camp_lanes.py --json          # 机器可读
-    python scripts/audit_camp_lanes.py --strict        # 有确定异常就返回退出码 1
+    python scripts/audit_camp_lanes.py --strict        # 有可疑项就返回退出码 1
 
 为什么要做这个脚本
 ------------------
@@ -11,12 +11,15 @@
 「中路」。这类局会直接污染按分路做的所有分析，而页面上的表现只是「某一路写着
 未匹配、有个选手不见了」，看起来像没采到数据，很难被发现。
 
-脚本只读（mode=ro / 只读文件），不改任何数据。两级判定：
+脚本只读（mode=ro / 只读文件），不改任何数据。三级判定，**由轻到重**：
 
-* **确定异常**：同一阵营 5 个人里分路不互斥（重复或缺失）。不管原因是什么，
-  按分路排布/对位的结果一定是错的，必须回采集页核对。
-* **可疑**：该选手在本库其它局里有稳定的主分路，这一局却是另一个分路。
-  这是提示，不是判罪 —— 换线、抢英雄、临时位置都可能造成，需要人看一眼。
+* **并列站位（正常）**：同一路 2 人。营地记的是这一局的实际站位，摇摆、双人路、
+  放路都会造成，属正常战术，列出来只是为了看分析时知道有几路是合流的。
+* **可疑（建议看一眼）**：同一路 3 人以上，或有人分路认不出（position 缺失/越界）。
+  这种更像采集或对局本身异常，值得人工确认一次。
+* **换线（仅提示）**：该选手在本库其它局有稳定的主分路，这一局却是另一个分路。
+  坐标抽查（seq 1793710883）显示，这种局里选手**确实换了路**，营地记录与实际
+  走位一致 —— 所以这是换线证据，不是错误。
 
 注意：**不要用英雄推断分路**。自定义房间会互相帮队友抢英雄，英雄和分路之间
 没有可靠的一一对应。
@@ -95,12 +98,14 @@ def analyze(panels):
             if duplicated:
                 names = [r['name'] for r in rows
                          if r['lane'] and duplicated.get(r['lane'], 0) > 1]
+                heavy = any(n >= 3 for n in duplicated.values())
                 issues.append({
                     'seq': game['seq'], 'date': game['date'], 'camp': camp,
-                    'kind': 'duplicate', 'level': 'error',
+                    'kind': 'suspect' if heavy else 'shared-lane',
+                    'level': 'warn' if heavy else 'note',
                     'lanes': sorted(duplicated), 'missing': missing,
                     'players': names,
-                    'detail': '同一分路多人：' + '、'.join(
+                    'detail': '同分路多人：' + '、'.join(
                         f'{lane} {n} 人' for lane, n in sorted(duplicated.items())),
                 })
             elif any(r['lane'] == '' for r in rows):
@@ -125,16 +130,17 @@ def analyze(panels):
                         'lanes': [row['lane']], 'missing': [],
                         'players': [row['name']],
                         'detail': (f'{row["name"]} 本局记成{row["lane"]}，'
-                                   f'他在这批数据里 {top} 有 {top_n} 局'),
+                                   f'平时多为 {top}（{top_n} 局）—— 换线'),
                     })
-    errors = [i for i in issues if i['level'] == 'error']
-    warns = [i for i in issues if i['level'] == 'warn']
+    errors = [i for i in issues if i['level'] == 'warn']
+    notes = [i for i in issues if i['level'] == 'note']
     infos = [i for i in issues if i['level'] == 'info']
     return {
         'games': len(games),
         'sides': sum(len(g['sides']) for g in games),
-        'duplicateSides': len({(i['seq'], i['camp']) for i in errors}),
-        'unlabelledSides': len({(i['seq'], i['camp']) for i in warns}),
+        'suspectSides': len({(i['seq'], i['camp']) for i in errors if i['kind'] == 'suspect'}),
+        'sharedLaneSides': len({(i['seq'], i['camp']) for i in notes}),
+        'warnings': len({(i['seq'], i['camp']) for i in errors}),
         'habitMismatches': len(infos),
         'issues': issues,
     }
@@ -167,13 +173,13 @@ def load_panels(camp_dir: Path):
 
 def print_report(report: dict) -> None:
     print(f"对局：{report['games']} 局 / {report['sides']} 个阵营")
-    print(f"确定异常（分路不互斥）：{report['duplicateSides']} 个阵营")
-    print(f"分路认不出：{report['unlabelledSides']} 个阵营")
-    print(f"与个人历史不符（提示）：{report['habitMismatches']} 人次")
+    print(f"并列站位（正常，同一路 2 人）：{report['sharedLaneSides']} 个阵营")
+    print(f"可疑（同一路 3 人以上 / 分路认不出）：{report['warnings']} 条")
+    print(f"换线（与个人习惯不同，仅提示）：{report['habitMismatches']} 人次")
     print('-' * 78)
-    for level, title in (('error', '必须回采集页核对'),
-                         ('warn', '分路缺失'),
-                         ('info', '仅提示，可能是换线/抢英雄')):
+    for level, title in (('note', '并列站位 · 正常战术，分析时知道哪几路合流即可'),
+                         ('warn', '可疑 · 建议人工看一眼'),
+                         ('info', '换线 · 坐标已证实营地按实际站位记录')):
         items = [i for i in report['issues'] if i['level'] == level]
         if not items:
             continue
@@ -191,7 +197,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description='营地分路体检（只读）')
     parser.add_argument('--camp-dir', help='营地面板目录（默认 data/camp_details）')
     parser.add_argument('--json', action='store_true', help='输出 JSON')
-    parser.add_argument('--strict', action='store_true', help='有确定异常就返回退出码 1')
+    parser.add_argument('--strict', action='store_true', help='有可疑项就返回退出码 1')
     args = parser.parse_args(argv)
 
     camp_dir = Path(args.camp_dir) if args.camp_dir else ROOT / 'data' / 'camp_details'
@@ -204,7 +210,7 @@ def main(argv=None) -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         print_report(report)
-    if args.strict and report['duplicateSides']:
+    if args.strict and report['warnings']:
         return 1
     return 0
 

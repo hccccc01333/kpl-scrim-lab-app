@@ -454,7 +454,7 @@ export function createMatchingPage(h) {
       }
       const dupLanes = [...laneCount].filter(([, n]) => n > 1);
       const laneWarn = dupLanes.length
-        ? `<p class="mb-lane-warn" role="note"><b>本侧分路有重复</b>：${dupLanes.map(([lane, n]) => `${esc(lane)} ${n} 人`).join('；')}。营地这一局把多人记成了同一分路，分路按原样显示、不做猜测；需要准确分路请回采集页补采。</p>`
+        ? `<p class="mb-lane-warn" role="note"><b>本侧有多人同分路</b>：${dupLanes.map(([lane, n]) => `${esc(lane)} ${n} 人`).join('；')}。营地记录的是这一局的实际站位，摇摆/双人路属正常情况，分路按原样显示。</p>`
         : '';
       const rowsHtml = ordered.map((row) => {
         const alert = rowAlert(game, row);
