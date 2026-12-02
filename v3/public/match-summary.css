@@ -487,3 +487,12 @@
   #app #content .md-page .md-crumb > .tagrow { flex: 1 1 100px !important; }
   #app #content .md-page .md-crumb-actions { margin-inline-start: 0 !important; }
 }
+/* 重开局标签：几十秒结束、双方零人头，指标不能当正常局看。 */
+.md-page .ms-badge.is-remake {
+  background: rgba(196, 132, 36, .16); color: #8a5a0f; font-style: normal;
+  padding: 1px calc(7px * var(--k)); border-radius: 999px;
+  font-size: max(9px, calc(8.5px * var(--k))); margin-inline-start: calc(6px * var(--k));
+}
+.md-page .ms-lane-warn.is-remake {
+  background: rgba(196, 132, 36, .12); border-color: rgba(196, 132, 36, .38); color: #6d4a10;
+}

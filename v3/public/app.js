@@ -1,4 +1,4 @@
-import { normalizedCamp, sampleNear, teamTotal, economyDirection, eventSide, laneRealisation } from './match-recap-metrics.js';
+﻿import { normalizedCamp, sampleNear, teamTotal, economyDirection, eventSide, laneRealisation } from './match-recap-metrics.js';
 import { equipIcons } from './equipment-icons.js';
 import { glyph, deco } from './ui-icons.js';
 import { featureSections } from './feature-sections.js?v=20261123nav';
@@ -2537,16 +2537,25 @@ function matchPage(m) {
       ${mdTotalMetric('承伤', ownAgg.taken, foeAgg.taken)}
     </div>
   </section>` : '';
+  /* 重开局：只打了几十秒、双方零人头、经济还没起来（选到 4 个同类职业会触发重开）。
+     这类局的分路是禁选阶段的初始分配，指标也不该按正常局看——打标签提示，
+     不从列表里删掉，教练仍然能看到这一局发生过。 */
+  const msRemake = hasDuration && (Number(m.duration) <= 120
+    || (((Number(ownAgg.kills) || 0) + (Number(foeAgg.kills) || 0)) === 0
+        && Math.max(Number(ownAgg.gold) || 0, Number(foeAgg.gold) || 0) < 3000));
+  const msRemakeNote = msRemake
+    ? `<p class="ms-lane-warn is-remake" role="note"><b>重开局</b>：本局只打了 ${time(m.duration)}、双方零人头，分路是禁选阶段的初始分配；经济、胜率等指标不要当正常对局看。</p>`
+    : '';
   const mdHero = `<section class="md-hero ms-summary" id="match-verdict">
     <div class="ms-top section-heading md-section-heading"><div class="ms-top-left"><div class="md-section-title">本局结论${evTag('desc')}</div></div><span class="ms-mode">${esc([m.mode || '训练赛', m.session].filter(Boolean).join(' · ') || '排位赛双排')}</span></div>
     <div class="md-section-body ms-summary-body">
       <div class="ms-board">
         <div class="ms-team own"><span class="ms-crest">${msCrest(msName)}</span><div class="ms-team-text"><b>${esc(msName)}</b><em class="ms-badge ${msOwnBadgeCls}">${msOwnBadgeText}</em></div></div>
-        <div class="ms-board-mid"><div class="ms-score"><i class="own">${esc(scoreParts[0] || '—')}</i>${msCross}<i class="foe">${esc(scoreParts[1] || '—')}</i></div><small>比赛时长 ${hasDuration ? time(m.duration) : '—'}</small></div>
+        <div class="ms-board-mid"><div class="ms-score"><i class="own">${esc(scoreParts[0] || '—')}</i>${msCross}<i class="foe">${esc(scoreParts[1] || '—')}</i></div><small>比赛时长 ${hasDuration ? time(m.duration) : '—'}${msRemake ? ' <em class="ms-badge is-remake" title="几十秒结束、双方零人头，属重开局">重开局</em>' : ''}</small></div>
         <div class="ms-team foe"><span class="ms-crest">${msCrest(msFoe)}</span><div class="ms-team-text"><b>${esc(msFoe)}</b><em class="ms-badge ${msFoeBadgeCls}">${msFoeBadgeText}</em></div></div>
       </div>
       <div class="dv-claim ms-claim"><h1>${claimHtml}</h1><p>${esc(heroFact)}</p></div>
-      ${msDraft}
+      ${msDraft}${msRemakeNote}
       ${msLaneWarn}
       ${msLaneRows ? `<div class="ms-lanes"><div class="ms-lanes-head"><span>金币</span><span>对位</span><span>金币</span></div>${msLaneRows}</div>` : '<div class="ms-lanes-empty">暂无十人面板数据。</div>'}
     </div>
