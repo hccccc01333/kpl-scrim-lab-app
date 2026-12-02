@@ -41,16 +41,38 @@ python scripts/make_release.py --python-archive D:\cache\python-3.12.10-embed-am
 ## 发布流程
 
 1. 修改 `version.py`，并在 `CHANGELOG.md` 写对应版本段落（清单里的更新说明来自这里）。
-2. 提交并打 tag：`git tag v1.0.1 && git push origin v1.0.1`。
-3. CI（`.github/workflows/release.yml`）自动构建清装更新包与 `update.json`，上传到 GitHub Release。
-4. 完整包在 Windows 本机构建后手动上传到同一个 Release；首次安装才需要。
-5. 国内镜像把 `patch-*.zip`、`update.json`、完整包同步到 Gitee 发行版
-   （`Rainfun42/kpl-scrim-lab-app`），并把 `update.json` 提交到仓库根目录，
-   客户端用 `raw/main/update.json` 做稳定清单地址。
+2. 本机构建（**正式包只能在本机出**，CI 的包缺私有资源，见第 3 条）：
 
-   Gitee 单附件上限 100MB：完整包 / 安装包超过时，至少传 `patch-*.zip` 与
-   `update.json`，`full.url` 指向 GitHub（或另外的网盘/对象存储）。这样
-   `minVersion` 以上的用户仍能清装更新；低于门槛的用户需要单独提供完整包。
+   ```bash
+   python scripts/make_release.py        # full.zip / patch-*.zip / update.json
+   python scripts/make_installer.py      # 复用上面的 full.zip，出安装包
+   ```
+
+3. 提交并推 tag：`git commit && git push origin main`，`git tag vX.Y.Z && git push origin vX.Y.Z`。
+
+   CI（`.github/workflows/release.yml`）**只做校验、不再上传任何资产**：它签出的
+   公开仓库没有英雄图标/字体等私有资源，`build_clean_bundle` 只能拷到 1213 个
+   程序文件，而正式包是 1656+ 个 —— 自动上传会用残缺包覆盖正式 Release
+   （3.5.7 / 3.5.8 / 3.5.9 都被它抢先传过）。
+
+4. GitHub Release：建 `vX.Y.Z` 并上传 5 个资产（patch、update.json、full、
+   setup.exe、setup.exe.sha256），再把 `dist/update.json` 覆盖到仓库根。
+
+   注意 CI 的 `release-check` 也会在同一 tag 上跑一遍，但不会碰 Release。
+
+5. Gitee 通道（国内主通道）：
+
+   ```bash
+   python scripts/publish_gitee.py --dry-run   # 先看计划
+   python scripts/publish_gitee.py             # 建 Release、传增量包、换清单、回读校验
+   ```
+
+   Gitee 单附件上限 100MB：`full.zip`（约 170MB）和 `setup.exe`（约 132MB）传不
+   上去，脚本会自动跳过，`full.url` 指向 GitHub；`minVersion` 以上的用户只需要
+   `patch-*.zip`，不受影响。低于门槛的用户要单独提供完整包。
+
+   漏了这一步的后果很具体：能连 Gitee、连不上 GitHub 的机器会一直显示
+   「已是最新」—— 3.5.5 卡在旧清单就是这么发生的。
 
 ### 1.6.3 的增量包基线（重要）
 
