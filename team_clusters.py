@@ -1,4 +1,4 @@
-"""对手战队聚类：把营地十人面板里"对面这 5 个人"聚成战队。
+﻿"""对手战队聚类：把营地十人面板里"对面这 5 个人"聚成战队。
 
 为什么需要
 ----------
@@ -127,6 +127,67 @@ def load_panels(camp_dir) -> list[dict]:
     if removed:
         panels = [panel for panel in panels if str(panel.get('seq')) not in removed]
     return panels
+
+
+def card_lanes(db_path) -> dict:
+    """营地昵称 → 赛训组选手卡的主位置。分路兜底用，读不到就返回空表。"""
+    path = Path(db_path) if db_path else None
+    if path is None or not path.is_file():
+        return {}
+    cached = _CARD_LANES_CACHE.get(str(path))
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    mapping = {}
+    try:
+        with closing(sqlite3.connect(f'file:{path.as_posix()}?mode=ro', uri=True)) as connection:
+            for nickname, position in connection.execute(
+                    'SELECT pool.nickname, card.position FROM player_nickname_pool pool '
+                    'JOIN players card ON card.id = pool.player_id'):
+                name, lane = clean_name(nickname), clean_name(position)
+                if name and lane:
+                    mapping[name] = lane
+    except sqlite3.Error:
+        mapping = {}
+    _CARD_LANES_CACHE[str(path)] = (mtime, mapping)
+    return mapping
+
+
+_CARD_LANES_CACHE: dict = {}
+
+
+def _fix_panel_lanes(panels, lanes):
+    """营地这一侧五路不互斥时，按选手卡纠正；营地正常时一个字都不改。"""
+    if not lanes:
+        return panels
+    from lane_resolver import resolve_side_lanes  # 局部导入，避免模块级依赖
+
+    out = []
+    for panel in panels:
+        # 面板缓存的字典是共用的：就地改会污染「未纠正」的调用方，先克隆名单。
+        clone = dict(panel)
+        for key in ('own_roster', 'enemy_roster'):
+            clone[key] = [dict(item) for item in (panel.get(key) or [])]
+        out.append(clone)
+
+    for panel in out:
+        for key in ('own_roster', 'enemy_roster'):
+            roster = panel.get(key) or []
+            if len(roster) != 5:
+                continue
+            codes = [item.get('laneCode') for item in roster]
+            cards = [lanes.get(item.get('name')) for item in roster]
+            resolved = resolve_side_lanes(codes, cards)
+            for item, result in zip(roster, resolved):
+                item['laneSource'] = result['source']
+                if result['source'] == 'roster':
+                    item['lane'] = result['lane']
+                elif result['source'] == 'none':
+                    item['lane'] = ''
+    return out
 
 
 # ------------------------------------------------------------ 已删除对局标记
@@ -303,6 +364,8 @@ def _roster(roles) -> list[dict]:
             'name': clean_name(basic.get('roleName')),
             'hero': clean_name(hero),
             'lane': LANES.get(_int(records.get('position')), ''),
+            # 营地原始分路码：上层要用 lane_resolver 兜底纠正时按它判断互斥。
+            'laneCode': _int(records.get('position')),
             'kills': _int(stats.get('killCnt')),
             'deaths': _int(stats.get('deadCnt')),
             'assists': _int(stats.get('assistCnt')),
@@ -855,7 +918,8 @@ def list_teams(camp_dir, db_path, own_name='') -> dict:
     """对手战队列表：既有字段保持不变，额外挂 `style`（§2.1）。"""
     # 先把 change_log 里的历史删除补成标记，再读面板：升级后不用重新删一遍。
     sync_deleted_seqs(camp_dir, db_path)
-    return _list_teams(load_panels(camp_dir), db_path, own_name)
+    panels = _fix_panel_lanes(load_panels(camp_dir), card_lanes(db_path))
+    return _list_teams(panels, db_path, own_name)
 
 
 def _ordered_games(item, *, reverse=False):
