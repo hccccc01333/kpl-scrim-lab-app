@@ -68,6 +68,37 @@ def lane_name(value):
     return _LANE_BY_CODE.get(text, text)
 
 
+_CODE_BY_LANE = {label: int(code) for code, label in _LANE_BY_CODE.items()}
+
+
+def _lane_code(name):
+    return _CODE_BY_LANE.get(clean(name))
+
+
+def resolve_players_lanes(players, card_lanes):
+    """按 lane_resolver 的口径，把一局十人的分路就地纠正。
+
+    营地这一侧五路互斥时原样保留；重复或缺失时退回选手卡（本队与对手同样对待），
+    卡也没有的人标「未标注」。被改过的行记 ``positionSource``，前端可以标出来。
+    """
+    from lane_resolver import resolve_side_lanes  # 局部导入，保持模块依赖单向
+
+    for camp in ('blue', 'red'):
+        group = [p for p in (players or []) if p.get('camp') == camp]
+        if len(group) != 5:
+            continue
+        codes = [_lane_code(p.get('position')) for p in group]
+        cards = [(card_lanes or {}).get(clean(p.get('label'))) for p in group]
+        resolved = resolve_side_lanes(codes, cards)
+        for player, item in zip(group, resolved):
+            player['positionSource'] = item['source']
+            if item['source'] == 'roster':
+                player['position'] = item['lane']
+            elif item['source'] == 'none':
+                player['position'] = '未标注'
+    return players
+
+
 def _side_by_lane(players, camp):
     """取一方五人，按分路顺序排；分路缺失的人排在后面，不丢人。"""
     rows = [p for p in (players or [])
@@ -800,6 +831,29 @@ class AnalysisRepository:
         except sqlite3.Error:
             return set()
 
+    def _card_lanes(self):
+        """营地昵称 → 赛训组选手卡的主位置；用于营地分路重复时的兜底。"""
+        cached = getattr(self, '_card_lane_cache', None)
+        if cached is not None:
+            return cached
+        mapping = {}
+        if self.db_path.is_file():
+            try:
+                connection = sqlite3.connect(f'file:{self.db_path.as_posix()}?mode=ro', uri=True)
+                try:
+                    for nickname, position in connection.execute(
+                            'SELECT pool.nickname, card.position FROM player_nickname_pool pool '
+                            'JOIN players card ON card.id = pool.player_id'):
+                        name, lane = clean(nickname), clean(position)
+                        if name and lane:
+                            mapping[name] = lane
+                finally:
+                    connection.close()
+            except sqlite3.Error:
+                mapping = {}
+        self._card_lane_cache = mapping
+        return mapping
+
     def _load_bundles(self, warnings):
         result = []
         if not self.matches_dir.is_dir():
@@ -850,6 +904,8 @@ class AnalysisRepository:
                                  or camp_equipment.get((player.get('camp'), hero))
                                  or final.get('equipmentCandidates'),
                 })
+            # 营地分路重复时按选手卡纠正；营地正常时这个函数不改任何值。
+            resolve_players_lanes(players, self._card_lanes())
             follow_camps = []
             for source in value.get('sources', []):
                 camp = (source.get('followPlayer') or {}).get('camp')
