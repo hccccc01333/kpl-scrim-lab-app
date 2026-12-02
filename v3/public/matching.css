@@ -122,6 +122,9 @@
   font-size: .75rem; font-weight: 600; vertical-align: middle;
 }
 .mb-table tr.is-lane-dup { background: rgba(196, 132, 36, .05); }
+.mb-pos-dup.is-fix { background: rgba(47, 127, 224, .14); color: #1f5fa8; }
+.mb-pos-dup.is-blank { background: rgba(160, 60, 60, .14); color: #8a2f2f; }
+.mb-lane-warn.is-fix { background: rgba(47, 127, 224, .08); border-color: rgba(47, 127, 224, .28); color: #1f4f86; }
 .mb-lane-warn {
   margin: .5rem 0 .625rem; padding: .5rem .75rem; border-radius: 8px;
   background: rgba(196, 132, 36, .09); border: 1px solid rgba(196, 132, 36, .28);

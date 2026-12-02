@@ -441,11 +441,19 @@ export function createMatchingPage(h) {
       const pendingSide = reviewPendingSide(game, camp);
       const sideLabel = camp === 'blue' ? '蓝方' : '红方';
       /* 只排展示顺序，不改 rows 本身：row.slot 是 change/save 用来定位原始行的索引。 */
-      const ordered = rows.toSorted
+      const orderedRaw = rows.toSorted
         ? rows.toSorted((a, b) => laneRank(a.position) - laneRank(b.position))
         : rows.slice().sort((a, b) => laneRank(a.position) - laneRank(b.position));
-      /* 分路重复检测：营地偶尔把多人记成同一分路（自定义房间互相抢英雄/换线）。
-         这里只提示、不改数据，也不猜真实分路。 */
+      /* 营地分路判定：这一侧五个人里出现同一路两次以上，说明营地的分路字段
+         这一局不可用（重开局/双人路/采集异常都会）；此时按赛训组建的选手卡
+         纠正，卡里也没有的人标「未标注」——不猜、不吞人。营地正常时不看卡。 */
+      const pool = candidatesFor(role, game) || [];
+      const cardLaneOf = (row) => {
+        const id = String(row.playerId || '');
+        if (!id) return '';
+        const hit = pool.find((item) => String(item.id) === id);
+        return laneKey(hit?.position || '');
+      };
       const laneCount = new Map();
       for (const row of rows) {
         const key = laneKey(row.position);
@@ -453,14 +461,62 @@ export function createMatchingPage(h) {
         laneCount.set(key, (laneCount.get(key) || 0) + 1);
       }
       const dupLanes = [...laneCount].filter(([, n]) => n > 1);
-      const laneWarn = dupLanes.length
-        ? `<p class="mb-lane-warn" role="note"><b>本侧有多人同分路</b>：${dupLanes.map(([lane, n]) => `${esc(lane)} ${n} 人`).join('；')}。营地记录的是这一局的实际站位，摇摆/双人路属正常情况，分路按原样显示。</p>`
+      const needsFix = dupLanes.length > 0;
+      const resolved = new Map();
+      if (needsFix) {
+        const used = new Set();
+        /* 1) 营地这一路只有一个人 → 这条是可信的，原样保留 */
+        rows.forEach((row) => {
+          const lane = laneKey(row.position);
+          if (lane && laneCount.get(lane) === 1) {
+            resolved.set(row.slot, { lane, source: 'camp' });
+            used.add(lane);
+          }
+        });
+        /* 2) 卡在重复分路上的那几个人 → 按选手卡重新落位 */
+        rows.filter((row) => !resolved.has(row.slot)).forEach((row) => {
+          const card = cardLaneOf(row);
+          if (card && !used.has(card)) {
+            resolved.set(row.slot, { lane: card, source: 'roster' });
+            used.add(card);
+          }
+        });
+        /* 3) 卡缺失的 → 能用营地剩下的空位就用，否则标未标注 */
+        rows.filter((row) => !resolved.has(row.slot)).forEach((row) => {
+          const campLane = laneKey(row.position);
+          if (campLane && !used.has(campLane)) {
+            resolved.set(row.slot, { lane: campLane, source: 'camp' });
+            used.add(campLane);
+          } else {
+            resolved.set(row.slot, { lane: '', source: 'none' });
+          }
+        });
+      }
+      const laneOf = (row) => (needsFix ? (resolved.get(row.slot)?.lane || '') : laneKey(row.position));
+      /* 排序按「最终显示的分路」，纠正过的行落到纠正后的位置，教练看到的顺序才和分路一致。 */
+      const sortByLane = (a, b) => laneRank(laneOf(a)) - laneRank(laneOf(b));
+      const ordered = orderedRaw.slice().sort(sortByLane);
+      const fixedCount = needsFix
+        ? [...resolved.values()].filter((v) => v.source === 'roster').length : 0;
+      const blankCount = needsFix
+        ? [...resolved.values()].filter((v) => v.source === 'none').length : 0;
+      const laneWarn = needsFix
+        ? `<p class="mb-lane-warn" role="note"><b>这一侧营地分路重复</b>：${dupLanes.map(([lane, n]) => `${esc(lane)} ${n} 人`).join('；')}，五路对不上。已按选手卡纠正 ${fixedCount} 人`
+          + (blankCount ? `，${blankCount} 人没卡或卡也冲突，标「未标注」` : '')
+          + '；其余按营地原样保留。核对后再归档。</p>'
         : '';
       const rowsHtml = ordered.map((row) => {
         const alert = rowAlert(game, row);
-        const dup = (laneCount.get(laneKey(row.position)) || 0) > 1;
-        return `<tr class="${alert ? 'is-alert' : ''}${dup ? ' is-lane-dup' : ''}">
-          <th scope="row"><span class="mb-pos">${esc(row.position || '—')}</span>${dup ? '<span class="mb-pos-dup" title="这一侧有多名选手被记成同一分路">重复</span>' : ''}</th>
+        const info = needsFix ? resolved.get(row.slot) : null;
+        const laneText = info ? (info.lane || '未标注') : (row.position || '—');
+        /* 只标「被改过」和「认不出」的，营地原样保留的不打扰视线。 */
+        const laneTag = info && info.source === 'roster'
+          ? '<span class="mb-pos-dup is-fix" title="营地这一侧分路重复，已按选手卡纠正">档案</span>'
+          : info && info.source === 'none'
+            ? '<span class="mb-pos-dup is-blank" title="营地分路重复，且该选手没有可用选手卡">未标注</span>'
+            : '';
+        return `<tr class="${alert ? 'is-alert' : ''}${needsFix ? ' is-lane-dup' : ''}">
+          <th scope="row"><span class="mb-pos">${esc(laneText)}</span>${laneTag}</th>
           <td><b class="mb-nick">${esc(row.name)}</b><small>${esc(row.hero || '')}</small></td>
           <td><div class="mb-match-cell">
             <select data-mb-player="${esc(game.key)}" data-mb-camp="${camp}" data-mb-slot="${row.slot}" aria-label="把 ${esc(row.name)} 匹配到选手 ID"${locked ? ' disabled' : ''}>${playerOptions(role, row.playerId, game)}</select>
