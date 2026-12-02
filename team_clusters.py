@@ -114,11 +114,103 @@ def load_panels(camp_dir) -> list[dict]:
     stamp = _camp_dir_fingerprint(camp_dir)
     cached = _PANELS_CACHE
     if stamp is not None and cached['stamp'] == stamp and cached['dir'] == str(camp_dir):
-        return list(cached['panels'])
-    panels = _load_panels_uncached(camp_dir)
-    if stamp is not None:
-        cached.update(stamp=stamp, dir=str(camp_dir), panels=panels)
-    return list(panels)
+        panels = list(cached['panels'])
+    else:
+        panels = _load_panels_uncached(camp_dir)
+        if stamp is not None:
+            cached.update(stamp=stamp, dir=str(camp_dir), panels=panels)
+        panels = list(panels)
+    # 已删除的对局不进任何分析：采集页删掉它以后，营地同步会把面板重新拉回来，
+    # 不在这里挡一道，被删的局就会重新变成一簇「未确认对手」。标记每次现读，
+    # 不走缓存 —— 它只有几十个 seq，比一次 DB 查询便宜。
+    removed = load_deleted_seqs(camp_dir)
+    if removed:
+        panels = [panel for panel in panels if str(panel.get('seq')) not in removed]
+    return panels
+
+
+# ------------------------------------------------------------ 已删除对局标记
+# 采集页删除对局时，server 删的是 match_records + 面板缓存文件；但营地同步会把
+# 面板重新拉回来，而战队分析只读面板，不看 match_records —— 于是「删过的局」
+# 又冒出来，且因为没有归属和战队卡，整组显示成「未确认对手」。
+# 删除是用户的明确意图，记在 change_log 里；这里把它固化成目录级标记，让所有
+# 读面板的功能（战队分析 / BP / 对手分析）统一忽略，而不是每个功能各删一遍。
+def _deleted_marker_path(camp_dir) -> Path:
+    return Path(camp_dir).parent / 'camp_deleted.json'
+
+
+def load_deleted_seqs(camp_dir) -> set[str]:
+    """营地目录下已删除对局的 seq 集合；没有标记或读不出来就当没删过。"""
+    try:
+        doc = json.loads(_deleted_marker_path(camp_dir).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return set()
+    if isinstance(doc, dict):
+        doc = doc.get('seqs') or []
+    if not isinstance(doc, list):
+        return set()
+    return {str(item).strip() for item in doc if str(item).strip()}
+
+
+def _write_deleted_seqs(camp_dir, seqs) -> set[str]:
+    """把删除标记整体写成 seqs；内容没变就不写盘。"""
+    current = load_deleted_seqs(camp_dir)
+    target = {str(item).strip() for item in seqs or [] if str(item).strip()}
+    if target == current:
+        return current
+    path = _deleted_marker_path(camp_dir)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'seqs': sorted(target)}, ensure_ascii=False, indent=2),
+                        encoding='utf-8')
+    except OSError:
+        return current
+    return target
+
+
+def mark_deleted_seqs(camp_dir, seqs) -> set[str]:
+    """把若干局面板标记为已删除。幂等：没有新增就不写盘。"""
+    incoming = {str(item).strip() for item in seqs or [] if str(item).strip()}
+    return _write_deleted_seqs(camp_dir, load_deleted_seqs(camp_dir) | incoming)
+
+
+def sync_deleted_seqs(camp_dir, db_path) -> set[str]:
+    """把 change_log 里的删除意图同步成目录标记。
+
+    旧版本删过的局在磁盘上没有标记，光靠新删除动作补不齐；读一次变更日志就能
+    把历史删除补齐，赛训组升级后不需要重新删一遍。已撤销的删除（undone_at 有值）
+    要从标记里摘掉，否则「撤销」之后这一局永远回不到分析里。
+    """
+    path = Path(db_path)
+    if not path.is_file():
+        return load_deleted_seqs(camp_dir)
+    deleted: set[str] = set()
+    restored: set[str] = set()
+    try:
+        with closing(sqlite3.connect(f'file:{path.as_posix()}?mode=ro', uri=True)) as connection:
+            channel_of: dict[str, str] = {}
+            for key, body in connection.execute('SELECT id, body FROM channels'):
+                try:
+                    doc = json.loads(body or '{}')
+                except (TypeError, ValueError):
+                    continue
+                seq = str((doc.get('match') or {}).get('gameSeq') or '').strip()
+                if seq:
+                    channel_of['channel-' + str(key)] = seq
+            for entity_id, undone_at in connection.execute(
+                    "SELECT entity_id, undone_at FROM change_log WHERE entity_type='match' "
+                    "AND field='deleted'"):
+                key = str(entity_id or '')
+                seq = key[5:] if key.startswith('camp:') else channel_of.get(key, '')
+                if not seq:
+                    continue
+                if undone_at:
+                    restored.add(seq)
+                else:
+                    deleted.add(seq)
+    except sqlite3.Error:
+        return load_deleted_seqs(camp_dir)
+    return _write_deleted_seqs(camp_dir, (load_deleted_seqs(camp_dir) - restored) | deleted)
 
 
 # 面板目录指纹缓存：一次 (数量, 最新 mtime) 扫描约 9ms，比重新解析 104 个
@@ -761,6 +853,8 @@ def reconcile_workspace(db_path, *, dry_run=False) -> dict:
 # ---------------------------------------------------------------- 对外组装
 def list_teams(camp_dir, db_path, own_name='') -> dict:
     """对手战队列表：既有字段保持不变，额外挂 `style`（§2.1）。"""
+    # 先把 change_log 里的历史删除补成标记，再读面板：升级后不用重新删一遍。
+    sync_deleted_seqs(camp_dir, db_path)
     return _list_teams(load_panels(camp_dir), db_path, own_name)
 
 
@@ -888,6 +982,13 @@ def _list_teams(panels, db_path, own_name='') -> dict:
     built = build(panels, cluster_key_of(db_path, panels))
     overrides = load_overrides(db_path)
     workspace_index = load_workspace_teams(db_path)
+    # 软删除（status='archived'）的战队卡不再作为可选对手，但它的名字仍然是
+    # 这段历史的真实归属：卡删了不代表没打过。只用来给已有对局取名，不进
+    # card_team_by_seq 这类「新对局归给谁」的权威口径 —— 否则删掉的卡会被
+    # 复活成可选对象，就是 load_workspace_teams 注释里说的那个坑。
+    archived_index = {key: value
+                      for key, value in load_workspace_teams(db_path, include_archived=True).items()
+                      if key not in workspace_index}
     # 合并：被并走的 cluster 不再单独出现，局数并入目标
     clusters = {item['id']: dict(item) for item in built['clusters']}
     # 多次合并（A→B→C）时直接并到最终目标，避免按覆盖层写入顺序把 A 的局
@@ -928,6 +1029,16 @@ def _list_teams(panels, db_path, own_name='') -> dict:
         override_name = clean_name(override.get('name'))
         name = workspace_name if workspace_name and not is_placeholder(workspace_name) else override_name
         coach = clean_name(workspace_team.get('coach')) or clean_name(override.get('coach'))
+        # 卡被删除（软删除）时仍给历史对局一个真名：合并进「高校队」再把它删掉，
+        # 这 3 局以前会整组回落成「未确认对手 · xxxxx」——看着像从来没归属过。
+        archived = False
+        if not name:
+            stored = archived_index.get(item['id']) or {}
+            stored_name = clean_name(stored.get('name'))
+            if stored_name and not is_placeholder(stored_name):
+                name = stored_name
+                coach = coach or clean_name(stored.get('coach'))
+                archived = True
         # 未确认签名簇不再造「待命名战队 #N」：displayName 与 name 同口径，
         # 都是空串 = 未标注对手；id / number 仍可稳定引用这一簇去完成归属。
         display = real_team_name(name)
@@ -940,6 +1051,7 @@ def _list_teams(panels, db_path, own_name='') -> dict:
             'coach': coach,
             'displayName': display,
             'named': bool(name),
+            'archived': archived,
             'number': index,
             'matches': item['matches'],
             'wins': item['wins'],

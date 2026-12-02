@@ -423,3 +423,164 @@ def test_team_training_keeps_unassigned_plans(tmp_path):
     assert ledger['summary']['unassigned'] == 1
     assert ledger['unassigned'][0]['id'] == 'sch-9'
     assert ledger['teams'][0]['planCount'] == 0
+
+
+def _signature_of(camp, seq):
+    return team_clusters.signature(next(p for p in team_clusters.load_panels(camp)
+                                        if p['seq'] == seq))
+
+
+def test_archived_card_still_names_its_history(tmp_path):
+    """软删除的战队卡不再可选，但它打过的局必须还认得出名字。
+
+    真机现象（赛训组样本）：一簇对局归属「高校队」，卡被删除后整组回落成
+    「未确认对手 · xxxxx」，3 局历史对局变成匿名 —— 看着像从来没归属过。
+    """
+    camp = tmp_path / 'camp_details'
+    write_panels(camp, [('1', panel(1, A, '11-02 12:00'))])
+    db = tmp_path / 'db.sqlite3'
+    Workspace(db).ensure_schema()
+    sig = _signature_of(camp, '1')
+    Workspace(db).upsert_team(team_id=sig, name='高校队', status='archived')
+
+    result = team_clusters.list_teams(camp, db, '本队')
+
+    team = result['teams'][0]
+    assert team['id'] == sig
+    assert team['name'] == '高校队'
+    assert team['displayName'] == '高校队'
+    assert team['named'] is True
+    # 归档要标出来：历史能认，但不能冒充可选的活跃对手
+    assert team['archived'] is True
+    assert result['summary']['pending'] == 0
+
+
+def test_cluster_merged_into_archived_card_keeps_name(tmp_path):
+    """A 簇并进「高校队」后卡被删除，两簇的局不能拆开、也不能变匿名。
+
+    这是赛训组样本里那 3 局的实际形态：签名簇 → 合并 → 删卡。
+    """
+    camp = tmp_path / 'camp_details'
+    write_panels(camp, [('1', panel(1, A, '11-02 12:00')),
+                        ('2', panel(2, B, '11-02 13:00'))])
+    db = tmp_path / 'db.sqlite3'
+    ws = Workspace(db)
+    ws.ensure_schema()
+    sig_a, sig_b = _signature_of(camp, '1'), _signature_of(camp, '2')
+    ws.upsert_team(team_id=sig_b, name='高校队')
+    team_clusters.merge_team(db, sig_a, sig_b)
+    ws.delete_team(sig_b)
+
+    result = team_clusters.list_teams(camp, db, '本队')
+
+    assert len(result['teams']) == 1
+    team = result['teams'][0]
+    assert team['matches'] == 2
+    assert team['displayName'] == '高校队'
+    assert team['archived'] is True
+    assert result['summary']['pending'] == 0
+
+
+def test_archived_card_never_becomes_an_authoritative_card(tmp_path):
+    """取名可以读归档卡，但「新对局归给谁」的权威口径不能被归档卡污染。"""
+    camp = tmp_path / 'camp_details'
+    write_panels(camp, [('1', panel(1, A, '11-02 12:00'))])
+    db = tmp_path / 'db.sqlite3'
+    Workspace(db).ensure_schema()
+    sig = _signature_of(camp, '1')
+    Workspace(db).upsert_team(team_id=sig, name='高校队', status='archived')
+
+    assert team_clusters.card_team_by_seq(db) == {}
+
+
+def _legacy_tables(connection):
+    """旧工作区库里 channels / change_log 由 server 建，测试里按需声明。"""
+    connection.execute('CREATE TABLE IF NOT EXISTS channels ('
+                       'id TEXT PRIMARY KEY, revision INTEGER, body TEXT, '
+                       'created_at REAL, updated_at REAL)')
+    connection.execute('CREATE TABLE IF NOT EXISTS change_log ('
+                       'id TEXT PRIMARY KEY, entity_type TEXT, entity_id TEXT, field TEXT, '
+                       'old_value TEXT, new_value TEXT, source TEXT, actor TEXT, batch_id TEXT, '
+                       'reason TEXT, created_at REAL, undone_at REAL, undo_of TEXT, revision INTEGER)')
+
+
+def test_deleted_match_is_excluded_from_analysis(tmp_path):
+    """采集页删掉的局不能再作为「未确认对手」回到战队分析。
+
+    真机现象：营地同步把删掉的面板重新拉回来，战队分析只读面板、不看
+    match_records，于是删过的 6 局又冒出来，且没有归属和卡，整组显示
+    「未确认对手」。
+    """
+    camp = tmp_path / 'camp_details'
+    write_panels(camp, [('1', panel(1, A, '11-02 12:00')),
+                        ('2', panel(2, B, '11-02 13:00'))])
+    db = tmp_path / 'db.sqlite3'
+    Workspace(db).ensure_schema()
+    team_clusters.mark_deleted_seqs(camp, ['2'])
+
+    assert [panel_['seq'] for panel_ in team_clusters.load_panels(camp)] == ['1']
+    result = team_clusters.list_teams(camp, db, '本队')
+    assert result['summary']['games'] == 1
+    assert len(result['teams']) == 1
+    # 被删的那局不能挂在任何战队下（它以前会变成一簇「未确认对手」）
+    assert all('2' not in team['seqs'] for team in result['teams'])
+
+
+def test_sync_backfills_deletions_from_change_log(tmp_path):
+    """升级前删过的局在磁盘上没有标记，要能从变更日志回补。"""
+    camp = tmp_path / 'camp_details'
+    write_panels(camp, [('1', panel(1, A, '11-02 12:00')),
+                        ('2', panel(2, B, '11-02 13:00'))])
+    db = tmp_path / 'db.sqlite3'
+    ws = Workspace(db)
+    ws.ensure_schema()
+    connection = ws.connect()
+    try:
+        _legacy_tables(connection)
+        connection.execute(
+            'INSERT INTO channels(id, body, created_at, updated_at) VALUES(?,?,?,?)',
+            ('ch-deleted', json.dumps({'match': {'gameSeq': '2'}}, ensure_ascii=False), 0, 0))
+        connection.execute(
+            'INSERT INTO change_log(id, entity_type, entity_id, field, source, created_at, revision) '
+            "VALUES(?,?,?,?,?,?,?)",
+            ('log-1', 'match', 'channel-ch-deleted', 'deleted', 'manual', 0, 1))
+        connection.commit()
+    finally:
+        connection.close()
+
+    result = team_clusters.list_teams(camp, db, '本队')
+
+    assert team_clusters.load_deleted_seqs(camp) == {'2'}
+    assert result['summary']['games'] == 1
+
+
+def test_deleted_marker_is_idempotent_and_ignores_undoable_entries(tmp_path):
+    """标记重复写入不抖动；已撤销（undone_at 有值）的删除不能继续挡对局。"""
+    camp = tmp_path / 'camp_details'
+    write_panels(camp, [('1', panel(1, A, '11-02 12:00'))])
+    db = tmp_path / 'db.sqlite3'
+    ws = Workspace(db)
+    ws.ensure_schema()
+    connection = ws.connect()
+    try:
+        _legacy_tables(connection)
+        connection.execute(
+            'INSERT INTO channels(id, body, created_at, updated_at) VALUES(?,?,?,?)',
+            ('ch-undo', json.dumps({'match': {'gameSeq': '1'}}, ensure_ascii=False), 0, 0))
+        connection.execute(
+            'INSERT INTO change_log(id, entity_type, entity_id, field, source, created_at, '
+            'undone_at, revision) VALUES(?,?,?,?,?,?,?,?)',
+            ('log-2', 'match', 'channel-ch-undo', 'deleted', 'manual', 0, 1790000000, 1))
+        connection.commit()
+    finally:
+        connection.close()
+
+    assert team_clusters.sync_deleted_seqs(camp, db) == set()
+    assert team_clusters.mark_deleted_seqs(camp, ['1']) == {'1'}
+    assert team_clusters.mark_deleted_seqs(camp, ['1']) == {'1'}
+    assert len(team_clusters.load_panels(camp)) == 0
+    # 变更日志里这条删除已经撤销，同步时必须摘掉，否则这一局永远回不来
+    assert team_clusters.sync_deleted_seqs(camp, db) == set()
+    assert len(team_clusters.load_panels(camp)) == 1
+
+
