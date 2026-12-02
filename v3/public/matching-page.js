@@ -1,4 +1,4 @@
-/* 匹配页（route #matching）
+﻿/* 匹配页（route #matching）
    采集进来的只是裸对局：十个游戏名，没有阵营/对手/选手 ID。
    这里先把游戏名挂到选手 ID（规则集优先），再由命中的选手确定红蓝方和对手战队。
    规则集可增删改：同一游戏名以后自动复用；冲突/新号进异常，交给教练挂钩。 */
@@ -435,18 +435,13 @@ export function createMatchingPage(h) {
     const info = derived(game);
     const locked = game.archived && !game.editing;
     const teamOptions = state.teamOptions.map((t) => `<option value="${esc(t.id)}"${t.id === game.enemyTeamId ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
-    const campBlock = (camp) => {
+    /* 营地分路判定（两侧共用）：这一侧五个人里出现同一路两次以上，说明营地这一局
+       的分路字段不可用（重开局/双人路/采集异常都会）；此时按赛训组建的选手卡纠正，
+       卡里也没有的人标「未标注」——不猜、不吞人。营地正常时不看卡。
+       提示统一渲染在两栏之上，避免一侧多一条提示把那一侧表格顶歪、两张表错行。 */
+    const lanePlan = (camp) => {
       const role = camp === game.ownCamp ? 'own' : 'enemy';
       const rows = game.sides[camp] || [];
-      const pendingSide = reviewPendingSide(game, camp);
-      const sideLabel = camp === 'blue' ? '蓝方' : '红方';
-      /* 只排展示顺序，不改 rows 本身：row.slot 是 change/save 用来定位原始行的索引。 */
-      const orderedRaw = rows.toSorted
-        ? rows.toSorted((a, b) => laneRank(a.position) - laneRank(b.position))
-        : rows.slice().sort((a, b) => laneRank(a.position) - laneRank(b.position));
-      /* 营地分路判定：这一侧五个人里出现同一路两次以上，说明营地的分路字段
-         这一局不可用（重开局/双人路/采集异常都会）；此时按赛训组建的选手卡
-         纠正，卡里也没有的人标「未标注」——不猜、不吞人。营地正常时不看卡。 */
       const pool = candidatesFor(role, game) || [];
       const cardLaneOf = (row) => {
         const id = String(row.playerId || '');
@@ -492,19 +487,25 @@ export function createMatchingPage(h) {
           }
         });
       }
+      return {
+        needsFix, dupLanes, resolved,
+        fixedCount: needsFix
+          ? [...resolved.values()].filter((v) => v.source === 'roster').length : 0,
+        blankCount: needsFix
+          ? [...resolved.values()].filter((v) => v.source === 'none').length : 0,
+      };
+    };
+
+    const campBlock = (camp, plan) => {
+      const role = camp === game.ownCamp ? 'own' : 'enemy';
+      const rows = game.sides[camp] || [];
+      const pendingSide = reviewPendingSide(game, camp);
+      const sideLabel = camp === 'blue' ? '蓝方' : '红方';
+      const { needsFix, resolved } = plan;
+      /* 只排展示顺序，不改 rows 本身：row.slot 是 change/save 用来定位原始行的索引。 */
       const laneOf = (row) => (needsFix ? (resolved.get(row.slot)?.lane || '') : laneKey(row.position));
-      /* 排序按「最终显示的分路」，纠正过的行落到纠正后的位置，教练看到的顺序才和分路一致。 */
       const sortByLane = (a, b) => laneRank(laneOf(a)) - laneRank(laneOf(b));
-      const ordered = orderedRaw.slice().sort(sortByLane);
-      const fixedCount = needsFix
-        ? [...resolved.values()].filter((v) => v.source === 'roster').length : 0;
-      const blankCount = needsFix
-        ? [...resolved.values()].filter((v) => v.source === 'none').length : 0;
-      const laneWarn = needsFix
-        ? `<p class="mb-lane-warn" role="note"><b>这一侧营地分路重复</b>：${dupLanes.map(([lane, n]) => `${esc(lane)} ${n} 人`).join('；')}，五路对不上。已按选手卡纠正 ${fixedCount} 人`
-          + (blankCount ? `，${blankCount} 人没卡或卡也冲突，标「未标注」` : '')
-          + '；其余按营地原样保留。核对后再归档。</p>'
-        : '';
+      const ordered = rows.slice().sort(sortByLane);
       const rowsHtml = ordered.map((row) => {
         const alert = rowAlert(game, row);
         const info = needsFix ? resolved.get(row.slot) : null;
@@ -531,12 +532,26 @@ export function createMatchingPage(h) {
           <button type="button" class="mb-confirm-all" data-mb-confirm-all="${esc(game.key)}" data-mb-camp="${camp}"${locked || !pendingSide.length ? ' disabled' : ''}
             aria-label="一键确认${sideLabel}的 ${pendingSide.length} 条自动匹配" title="确认本侧所有自动匹配的 ID">一键确认${pendingSide.length ? `（${pendingSide.length}）` : ''}</button>
         </header>
-        ${laneWarn}
         <div class="mb-table-wrap" role="region" tabindex="0" aria-label="${sideLabel}选手匹配">
           <table class="mb-table"><thead><tr><th scope="col">位置</th><th scope="col">游戏名</th><th scope="col">选手 ID</th><th scope="col">状态</th></tr></thead><tbody>${rowsHtml}</tbody></table>
         </div>
       </section>`;
     };
+    /* 两侧的分路方案先算好：提示条只渲染一条、放在两栏之上，
+       这样任何一侧有提示时，两张表仍然从同一条水平线开始。 */
+    const planBlue = lanePlan('blue');
+    const planRed = lanePlan('red');
+    const sideWord = (camp) => `${camp === game.ownCamp ? '本队' : '对手'}（${camp === 'blue' ? '蓝方' : '红方'}）`;
+    const laneNotes = [['blue', planBlue], ['red', planRed]]
+      .filter(([, plan]) => plan.needsFix)
+      .map(([camp, plan]) => `${sideWord(camp)}：`
+        + plan.dupLanes.map(([lane, n]) => `${lane} ${n} 人`).join('、')
+        + `，已按选手卡纠正 ${plan.fixedCount} 人`
+        + (plan.blankCount ? `，${plan.blankCount} 人标「未标注」` : '')
+        + '，其余按营地保留');
+    const laneNotice = laneNotes.length
+      ? `<p class="mb-lane-warn" role="note"><b>营地分路重复</b>：${laneNotes.map(esc).join('；')}。核对后再归档。</p>`
+      : '';
     return `<div class="mb-detail-head${locked ? ' is-locked' : ''}">
         <div><span class="mb-eyebrow">对局 ${esc(game.date || '')} ${esc(game.clock || '')}</span><h2>${esc(game.opponent || '未标注对手')}</h2>
           ${game.archived ? `<span class="mb-lock-badge">${locked ? '已归档 · 只读' : '编辑中'}</span>` : ''}</div>
@@ -553,7 +568,8 @@ export function createMatchingPage(h) {
         <label><span>手动确认对手战队${game.teamAuto ? '（规则已 5/5 命中，可覆盖）' : ''}</span><select data-mb-team="${esc(game.key)}" aria-label="确认这局的对手战队"${locked ? ' disabled' : ''}><option value="">由选手匹配推导</option>${teamOptions}</select></label>
       </div>
       ${game.teamConflict ? '<p class="mb-warning" role="status">对手一侧 5 个 ID 来自不同战队，规则无法自动确认；请教练核对是否换人/换小号。</p>' : ''}
-      <div class="mb-sides">${campBlock('blue')}${campBlock('red')}</div>`;
+      ${laneNotice}
+      <div class="mb-sides">${campBlock('blue', planBlue)}${campBlock('red', planRed)}</div>`;
   }
 
   function renderRules() {
