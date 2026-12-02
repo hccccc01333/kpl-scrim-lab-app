@@ -26,11 +26,11 @@
 | 岗位常见要求 | 这个项目里的证据 | 在哪看 |
 | :-- | :-- | :-- |
 | **用户场景定义** | 从「电竞数据工具」收到「训练赛当晚的教练组」；三条硬约束（一台笔记本 / 数据不出内网 / 结论留给人）反推出全部设计 | README 第 2 段 |
-| **需求拆解** | 三四场腾讯会议（含投屏演示）拆出 18 条需求，收敛成三档优先级，砍掉 6 条 | [赛训组反馈整理](赛训组反馈整理.md) |
+| **需求拆解** | 三四场腾讯会议（含投屏演示）拆出 18 条需求，收敛成三档优先级，砍掉 6 条 | [需求档案](docs/requirement-notes.md) |
 | **原型验证** | 合成数据先跑通「七页截图 → 一页结论」的窄闭环；按「用户不装 Python、不要管理员权限」做交付 | README 第 3 段 |
 | **体验迭代** | 十人面板四轮重做：表格 → 对比条 → 卡片 → 结论置顶 + 偏差条 + 异常放大 | README 第 5 段 |
 | **vibe coding / 快速搭 demo** | 35 天 66 个版本；agent 写实现（Codex / ZCode），我定验收条件、判结果 | README「vibe coding」 |
-| **用户反馈 → 问题清单** | 语音转写原文 → 校正术语 → 18 条问题清单 → 可执行改进点 | [赛训组反馈整理](赛训组反馈整理.md) |
+| **用户反馈 → 问题清单** | 语音转写原文 → 校正术语 → 18 条问题清单 → 可执行改进点 | [需求档案](docs/requirement-notes.md) |
 | **AI 能力边界与兜底** | 主 OCR + 可选 0.8B 视觉模型；冲突不合并；模型缺席自动降级；推理全本机 | README「AI 在哪儿」；[ai-native](docs/ai-native.md) 第二、三节 |
 | **表达（现象 → 原因 → 改法）** | 66 个版本的每次改动都按这三段写 | [CHANGELOG.md](CHANGELOG.md) · [BUG_AUDIT_10_ROUNDS.md](BUG_AUDIT_10_ROUNDS.md) |
 
@@ -88,7 +88,7 @@
 | :-- | :-- |
 | 产品怎么用、能力全景 | [README.md](README.md) |
 | AI 在产品与研发中怎么落地 | [docs/ai-native.md](docs/ai-native.md) |
-| 真实需求访谈与优先级判断 | [赛训组反馈整理.md](赛训组反馈整理.md) |
+| 真实需求访谈与优先级判断 | [需求档案](docs/requirement-notes.md) |
 | 对外口径、卖点取舍、合规红线 | [marketing/README.md](marketing/README.md) |
 | 质量过程（十轮分维度审计） | [BUG_AUDIT_10_ROUNDS.md](BUG_AUDIT_10_ROUNDS.md) |
 | 数据口径与字段定义 | [docs/](docs/)（`data_fields.md`、`collection_sop.md`、`evidence_audit.md`） |
