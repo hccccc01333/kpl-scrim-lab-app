@@ -87,3 +87,35 @@ def test_clean_sides_produce_no_issues():
     assert report['sharedLaneSides'] == 0
     assert report['warnings'] == 0
     assert report['issues'] == []
+
+
+def test_short_remake_is_excluded_from_lane_checks():
+    """51 秒的重开局：4 个打野是 BP 阶段的初始分配，不该当成异常。"""
+    blue = [row('a', '打野'), row('b', '打野'), row('c', '打野'),
+            row('d', '打野'), row('e', '中路')]
+    panel = game('r1', blue, [])
+    panel['usedTime'] = 51
+    report = audit.analyze([panel])
+    assert report['remakes'] == 1
+    assert report['games'] == 0
+    assert report['warnings'] == 0
+    assert report['issues'] == []
+
+
+def test_zero_kill_zero_gold_without_duration_is_remake():
+    blue = [row('a', '打野'), row('b', '打野'), row('c', '打野'),
+            row('d', '打野'), row('e', '中路')]
+    panel = game('r2', blue, [])
+    panel.update(usedTime=None, blueKills=0, redKills=0, blueMoney=1500, redMoney=1500)
+    assert audit.is_remake(panel) is True
+
+
+def test_missing_team_stats_is_not_remake():
+    panel = game('n1', [row('a', '对抗路')], [])
+    assert audit.is_remake(panel) is False
+
+
+def test_normal_game_with_real_economy_is_not_remake():
+    panel = game('n2', [row('a', '对抗路')], [])
+    panel.update(usedTime=489, blueKills=0, redKills=10, blueMoney=19031, redMoney=12000)
+    assert audit.is_remake(panel) is False

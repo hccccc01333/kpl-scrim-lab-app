@@ -84,8 +84,37 @@ def collect(panels):
     return games, habit
 
 
+def _num_or_none(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def is_remake(panel) -> bool:
+    """重开局：秒退/重开，双方零人头、经济停在起步值。
+
+    王者荣耀选到 4 个同类职业会触发重开，这类局只有几十秒、没有对线，
+    面板里的分路是 BP 阶段的初始分配，不能当成实战场位来分析。
+    没有时长也没有队伍统计时返回 False —— 缺信息不等于重开。
+    """
+    used = _num_or_none(panel.get('usedTime')) or 0
+    if used and used <= 120:
+        return True
+    blue = _num_or_none(panel.get('blueKills'))
+    red = _num_or_none(panel.get('redKills'))
+    blue_money = _num_or_none(panel.get('blueMoney'))
+    red_money = _num_or_none(panel.get('redMoney'))
+    if blue is None and red is None and blue_money is None and red_money is None:
+        return False
+    gold = max(blue_money or 0, red_money or 0)
+    return (blue or 0) == 0 and (red or 0) == 0 and gold < 3000
+
+
 def analyze(panels):
     """返回体检报告。panels 每项需含 seq/start/sides{blue,red}。"""
+    remakes = [p for p in panels if is_remake(p)]
+    panels = [p for p in panels if not is_remake(p)]
     games, habit = collect(panels)
     issues = []
     for game in games:
@@ -138,6 +167,8 @@ def analyze(panels):
     return {
         'games': len(games),
         'sides': sum(len(g['sides']) for g in games),
+        'remakes': len(remakes),
+        'remakeSeqs': [p.get('seq', '') for p in remakes],
         'suspectSides': len({(i['seq'], i['camp']) for i in errors if i['kind'] == 'suspect'}),
         'sharedLaneSides': len({(i['seq'], i['camp']) for i in notes}),
         'warnings': len({(i['seq'], i['camp']) for i in errors}),
@@ -162,9 +193,16 @@ def load_panels(camp_dir: Path):
         if not isinstance(data, dict):
             continue
         battle = data.get('battle') or {}
+        blue = data.get('blueTeam') or {}
+        red = data.get('redTeam') or {}
         panels.append({
             'seq': path.stem,
             'start': str(battle.get('startTime') or battle.get('dtEventTime') or ''),
+            'usedTime': _num_or_none(battle.get('usedTime')),
+            'blueKills': _num_or_none(blue.get('killCnt')),
+            'redKills': _num_or_none(red.get('killCnt')),
+            'blueMoney': _num_or_none(blue.get('money')),
+            'redMoney': _num_or_none(red.get('money')),
             'sides': {'blue': _side_roles(data, 'blueRoles'),
                       'red': _side_roles(data, 'redRoles')},
         })
@@ -172,7 +210,11 @@ def load_panels(camp_dir: Path):
 
 
 def print_report(report: dict) -> None:
-    print(f"对局：{report['games']} 局 / {report['sides']} 个阵营")
+    print(f"对局：{report['games']} 局参与检查"
+          f"（另有 {report['remakes']} 局重开，已排除）")
+    if report.get('remakeSeqs'):
+        print(f"  重开局：{'、'.join(report['remakeSeqs'][:8])}"
+              + (' …' if len(report['remakeSeqs']) > 8 else ''))
     print(f"并列站位（正常，同一路 2 人）：{report['sharedLaneSides']} 个阵营")
     print(f"可疑（同一路 3 人以上 / 分路认不出）：{report['warnings']} 条")
     print(f"换线（与个人习惯不同，仅提示）：{report['habitMismatches']} 人次")
