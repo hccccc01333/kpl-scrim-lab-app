@@ -5,6 +5,6 @@ footer. Bump `VERSION` when releasing; `RELEASE_NOTES` feeds CHANGELOG.md.
 """
 from __future__ import annotations
 
-VERSION = '3.5.13'
-RELEASE_DATE = '2026-12-02'
-RELEASE_NAME = '3.5.13：复盘与战队分析的分路统一'
+VERSION = '3.5.14'
+RELEASE_DATE = '2026-12-03'
+RELEASE_NAME = '3.5.14：单局占比出数、返回回到来路'
