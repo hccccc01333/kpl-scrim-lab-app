@@ -75,12 +75,12 @@ def _lane_code(name):
     return _CODE_BY_LANE.get(clean(name))
 
 
-def attach_share_fields(players):
-    """给一局十人补上队内占比：输出 / 承伤 / 经济 / 对塔 / 控制。
+def attach_share_fields(players, duration=None):
+    """给一局十人补上队内占比与分均指标。
 
-    营地不下发这些百分比——它只给原始量（对英雄输出、承伤、经济…），App 里那四格
-    是营地自己拿队伍合计除出来的。所以这里用同一个分母算一遍，口径与规则中心一致，
-    避免「有分子有分母却显示暂无数据」。
+    营地不下发占比——它只给原始量（对英雄输出、承伤、经济…），App 里那四格是营地
+    自己拿队伍合计除出来的。所以这里用同一个分母算一遍，口径与规则中心一致，避免
+    「有分子有分母却显示暂无数据」。给了时长时再补 hdpm / dpm / tpm 三个分均指标。
     """
     for camp in ('blue', 'red'):
         group = [p for p in (players or []) if p.get('camp') == camp]
@@ -98,6 +98,12 @@ def attach_share_fields(players):
                 value = player.get(key)
                 if isinstance(value, (int, float)) and total:
                     player[share] = round(value / total * 100, 2)
+            minutes = (duration / 60) if isinstance(duration, (int, float)) and duration else None
+            if minutes:
+                for key, per_minute in (('damage', 'hdpm'), ('taken', 'tpm'), ('gold', 'gpm')):
+                    value = player.get(key)
+                    if isinstance(value, (int, float)):
+                        player[per_minute] = round(value / minutes, 2)
     return players
 
 
@@ -1966,6 +1972,8 @@ class AnalysisRepository:
                         player.get('camp'), winner, detail.get('scores'))
                     player['kda'] = ((player.get('kills') or 0) + (player.get('assists') or 0)) / max(1, player.get('deaths') or 0) \
                         if all(player.get(key) is not None for key in ('kills', 'deaths', 'assists')) else None
+                # 分均类指标要时长；数据包解析阶段拿不到这一局的时长，放到这里补。
+                attach_share_fields(detail.get('players'), detail.get('duration'))
                 return detail
         return None
 
