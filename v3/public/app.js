@@ -1,4 +1,4 @@
-﻿import { normalizedCamp, sampleNear, teamTotal, economyDirection, eventSide, laneRealisation } from './match-recap-metrics.js';
+import { normalizedCamp, sampleNear, teamTotal, economyDirection, eventSide, laneRealisation } from './match-recap-metrics.js';
 import { equipIcons } from './equipment-icons.js';
 import { glyph, deco } from './ui-icons.js';
 import { featureSections } from './feature-sections.js?v=20261123nav';
@@ -403,6 +403,9 @@ let data;
 let view = {};
 let archiveScrollRemember = 0;   // 从复盘返回档案时恢复的滚动位置
 let lastRouteName = '';          // hashchange 里要知道刚才在哪一页
+/* 上一个页面的完整 hash（含 key）：详情页的「返回」要回到来路，而不是固定去列表页。
+   从 hashchange 的 oldURL 取，比自己维护一个栈可靠。 */
+let previousHash = '';
 let theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 let stickyTabsObserver = null;   // 单局四段页签的吸顶偏移（跟随顶栏高度）
 let filters = { source: ['db', 'bundle'], from: '', to: '', validation: false };
@@ -529,6 +532,24 @@ function openDeciderDialog() {
 }
 
 const navHref = (key) => key === 'setup' ? '#competitions' : key === 'players' ? '#playerarchive' : '#' + key;
+
+/* 详情页「返回」的目标：优先回到来路（大场 → 单局 就回大场），
+   来路不可识别时才退回各页原来的列表页。 */
+const BACK_LABELS = {
+  biggame: '大场分析', matches: '单局分析', series: '系列赛编组', 'series-builder': '系列赛编组',
+  cross: '跨场分析', playerdetail: '选手', player: '选手', players: '名单与状态',
+  hero: '英雄', heroes: '英雄', team: '战队', teams: '战队', session: '赛训',
+  report: '报告', opponents: '对方战队', matching: '匹配与编组', overview: '首页',
+};
+window.kplBack = backTarget;   // 供 features / team-dossier 的返回链接复用（函数声明会提升）
+function backTarget(fallbackHref, fallbackLabel) {
+  const hash = previousHash || '';
+  if (!hash || hash === location.hash) return { href: fallbackHref, label: fallbackLabel };
+  const name = hash.replace(/^#/, '').split(/[/?]/)[0];
+  const label = BACK_LABELS[name];
+  if (!label) return { href: fallbackHref, label: fallbackLabel };
+  return { href: hash, label };
+}
 
 /* ── 赛事门控（2026-11）：未选赛事时锁住对局/战队/选手/英雄/BP 入口 ────────
    赛训以赛事为中心，所有数据都要归档到一场赛事下。没选赛事就点这些入口会
@@ -1984,8 +2005,9 @@ function playerPage(value) {
         const word = { up: '上升', down: '下滑', flat: '持平' }[tone];
         return `<div class="pl-form"><span><small>此前 3 场</small><b>${fmt(priorMean, 1)}</b></span><i>→</i><span><small>近 3 场</small><b>${fmt(recentMean, 1)}</b></span><span class="pl-form-tag ${tone}">${delta >= 0 ? '+' : ''}${fmt(delta, 1)} · ${word}</span></div><p class="section-note">评分来自营地结算；比的是同一名选手自己，不跨选手排名。</p>`;
       })();
+  const crumbBack = backTarget('#players', '名单与状态');
   const crumb = `<div class="md-crumb">
-    <a class="md-back" href="#players"><span aria-hidden="true">←</span> 名单与状态</a>
+    <a class="md-back" href="${crumbBack.href}"><span aria-hidden="true">←</span> ${esc(crumbBack.label)}</a>
     <span class="md-crumb-meta">${[lane, games ? `${fmt(games)} 局` : '', p && p.bound ? '已归队' : '待命名'].filter(Boolean).map((x) => `<i>${esc(x)}</i>`).join('')}</span>
     <span class="md-crumb-actions">${p && !p.bound ? `<button class="primary" data-action="name-player" data-label="${esc(label)}">${glyph('players', { size: 18 })} 命名并归队</button>` : ''}<button class="control" data-action="filter">${glyph('calendar', { size: 18 })} 筛选范围</button><button class="control icon-control" data-action="refresh" aria-label="刷新数据">${glyph('refresh', { size: 18 })}</button></span>
   </div>`;
@@ -2321,8 +2343,9 @@ function matchPage(m) {
   const scoreParts = plainScore.split(' : ');
   /* 时长缺失时 time() 会返回「—」，不能当成一项元信息排进去（会多出一个孤零零的破折号）。 */
   const hasDuration = Number.isFinite(m.duration) && m.duration > 0;
+  const mdBack = backTarget('#matches', '单局分析');
   const mdCrumb = `<div class="md-crumb">
-    <a class="md-back" href="#matches"><span aria-hidden="true">←</span> 单局分析</a>
+    <a class="md-back" href="${mdBack.href}"><span aria-hidden="true">←</span> ${esc(mdBack.label)}</a>
     <span class="md-crumb-meta">${[m.date || '日期未知', m.mode, hasDuration ? time(m.duration) : ''].filter(Boolean).map((x) => `<i>${esc(x)}</i>`).join('')}</span>
     <div class="tagrow" data-tag-key="${esc(m.key || current().key || '')}"></div>
     <span class="md-crumb-actions"><button class="control" data-action="filter">${glyph('calendar', { size: 18 })} 筛选范围</button><button class="control icon-control" data-action="refresh" aria-label="刷新数据">${glyph('refresh', { size: 18 })}</button></span>
@@ -4993,7 +5016,12 @@ app.addEventListener('focusin', showChartPoint);
 app.addEventListener('mouseout', hideChartPoint);
 app.addEventListener('focusout', hideChartPoint);
 
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', (event) => {
+  /* 记住来路：详情页的「返回」按它回退。oldURL 少了就是首次进来，保持空。 */
+  try {
+    const old = event?.oldURL ? new URL(event.oldURL).hash : '';
+    if (old && old !== location.hash) previousHash = old;
+  } catch { /* 解析失败就沿用上一次 */ }
   // 弹窗跨页存活会让提交回调在新页 data=null 上取 players，误报成断网。
   document.querySelector('#filters')?.close();
   routeFocusPending = true;

@@ -1,4 +1,4 @@
-import { equipIcons } from './equipment-icons.js';
+﻿import { equipIcons } from './equipment-icons.js';
 import { glyph } from './ui-icons.js';
 import { createResearch } from './research.js?v=20261128ui5';
 import { createCapture } from './capture-page.js?v=20261128frame7';
@@ -1182,7 +1182,7 @@ export function createFeatures(h) {
 
     return `<div class="page hero-detail-page">
       <header class="hero-masthead"><div class="page-intro"><div>
-        <a class="hero-back" href="#heroes">← 返回英雄榜</a>
+        <a class="hero-back" href="${(window.kplBack ? window.kplBack('#heroes', '返回英雄榜') : { href: '#heroes' }).href}">← ${(window.kplBack ? window.kplBack('#heroes', '返回英雄榜') : { label: '返回英雄榜' }).label}</a>
         <h1>${esc(key || '英雄详情')}</h1><p>${intro}</p></div>
         <div class="intro-actions"><button class="control" data-action="refresh">${gi('refresh')}刷新数据</button></div></div>
         ${kpi}</header>

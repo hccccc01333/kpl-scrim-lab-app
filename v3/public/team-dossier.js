@@ -1513,7 +1513,7 @@ export function createTeamDossier(h) {
     const stamp = new Date().toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit', hour12: false});
     return `<header class="tp-head">
       <div class="tp-head-bar">
-        <a class="tp-back" href="#teams">${glyph('home', { size: 18 })}战队分析</a>
+        <a class="tp-back" href="${(window.kplBack ? window.kplBack('#teams', '战队分析') : { href: '#teams' }).href}">${glyph('home', { size: 18 })}${(window.kplBack ? window.kplBack('#teams', '战队分析') : { label: '战队分析' }).label}</a>
         <span class="tp-updated">本页读取 ${esc(stamp)}</span>
         <div class="tp-head-actions">
           <button type="button" class="tp-btn" data-team-rename="${esc(view.t.id)}" data-team-label="${esc(view.t.displayName)}">${glyph('edit', { size: 18 })}${meta.named ? '改名' : '命名'}</button>
@@ -1653,7 +1653,7 @@ export function createTeamDossier(h) {
     document.body.classList.remove('tp-drawer-open');
     const view = buildView(value, key, compareData, bpData, deepData, behaviorData);
     if (!view) {
-      return `<div class="page feature-page tp-page"><header class="tp-head"><div class="tp-head-bar"><a class="tp-back" href="#teams">← 战队分析</a></div><div class="tp-id"><div class="tp-id-copy"><span class="tp-eyebrow">对手档案</span><h1>未找到这支战队</h1><p>这支战队可能已被合并。</p></div></div></header><div class="empty">这支战队可能已被合并。</div></div>`;
+      return `<div class="page feature-page tp-page"><header class="tp-head"><div class="tp-head-bar"><a class="tp-back" href="${(window.kplBack ? window.kplBack('#teams', '战队分析') : { href: '#teams' }).href}">← ${(window.kplBack ? window.kplBack('#teams', '战队分析') : { label: '战队分析' }).label}</a></div><div class="tp-id"><div class="tp-id-copy"><span class="tp-eyebrow">对手档案</span><h1>未找到这支战队</h1><p>这支战队可能已被合并。</p></div></div></header><div class="empty">这支战队可能已被合并。</div></div>`;
     }
     model = view;
     const games = activeGames(view);
