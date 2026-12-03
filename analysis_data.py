@@ -75,6 +75,32 @@ def _lane_code(name):
     return _CODE_BY_LANE.get(clean(name))
 
 
+def attach_share_fields(players):
+    """给一局十人补上队内占比：输出 / 承伤 / 经济 / 对塔 / 控制。
+
+    营地不下发这些百分比——它只给原始量（对英雄输出、承伤、经济…），App 里那四格
+    是营地自己拿队伍合计除出来的。所以这里用同一个分母算一遍，口径与规则中心一致，
+    避免「有分子有分母却显示暂无数据」。
+    """
+    for camp in ('blue', 'red'):
+        group = [p for p in (players or []) if p.get('camp') == camp]
+        if not group:
+            continue
+        totals = {}
+        for key in ('gold', 'damage', 'taken', 'towerDamage', 'control'):
+            values = [p.get(key) for p in group if isinstance(p.get(key), (int, float))]
+            totals[key] = sum(values) if values else None
+        for player in group:
+            for key, share in (('gold', 'goldShare'), ('damage', 'damageShare'),
+                               ('taken', 'takenShare'), ('towerDamage', 'towerShare'),
+                               ('control', 'controlShare')):
+                total = totals.get(key)
+                value = player.get(key)
+                if isinstance(value, (int, float)) and total:
+                    player[share] = round(value / total * 100, 2)
+    return players
+
+
 def resolve_players_lanes(players, card_lanes):
     """按 lane_resolver 的口径，把一局十人的分路就地纠正。
 
@@ -906,6 +932,8 @@ class AnalysisRepository:
                 })
             # 营地分路重复时按选手卡纠正；营地正常时这个函数不改任何值。
             resolve_players_lanes(players, self._card_lanes())
+            # 队内占比：营地只给原始量，这里按同队合计算，供对位行与规则中心共用。
+            attach_share_fields(players)
             follow_camps = []
             for source in value.get('sources', []):
                 camp = (source.get('followPlayer') or {}).get('camp')
