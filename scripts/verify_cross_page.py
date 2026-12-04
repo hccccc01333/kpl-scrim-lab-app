@@ -1,4 +1,4 @@
-﻿"""跨局分析 / 大场分析页面回归（Playwright，不写用户数据）。
+"""跨局分析 / 大场分析页面回归（Playwright，不写用户数据）。
 
 用法：
     python scripts/verify_cross_page.py --base http://127.0.0.1:8771

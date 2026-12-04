@@ -1,4 +1,4 @@
-﻿"""生成「单局复盘一页纸」的样张 HTML（纯静态，未接入产品）。
+"""生成「单局复盘一页纸」的样张 HTML（纯静态，未接入产品）。
 
 用法：python scripts/mock_report_page.py
 输出：docs/mockups/report-single-match.html

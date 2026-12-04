@@ -1,4 +1,4 @@
-﻿import { equipIcons } from './equipment-icons.js';
+import { equipIcons } from './equipment-icons.js';
 import { glyph } from './ui-icons.js';
 import { createResearch } from './research.js?v=20261128ui5';
 import { createCapture } from './capture-page.js?v=20261128frame7';
