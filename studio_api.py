@@ -3000,12 +3000,6 @@ def create_studio_router(db_path, matches_dir, imports_dir, results_db=None):
         for sh in (s1, s2, s3): sh.freeze_panes = 'A2'
         buf = io.BytesIO(); wb.save(buf); buf.seek(0); return buf.getvalue()
 
-    @router.get('/official-entry/template')
-    def formal_template_download():
-        from fastapi.responses import Response
-        return Response(_formal_template_bytes(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                        headers={'Content-Disposition': 'attachment; filename=formal-entry-template.xlsx'})
-
     def _parse_formal_workbook(path):
         from openpyxl import load_workbook
         LANES = ('对抗路', '打野', '中路', '发育路', '游走')
