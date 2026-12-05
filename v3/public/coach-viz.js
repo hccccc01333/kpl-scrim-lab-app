@@ -33,7 +33,7 @@ const VIEWS = {
   '06': ['教练偏好', '四项读数'],
 };
 
-export function createCoachBoard({ esc = es } = {}) {
+export function createCoachBoard({ esc = es, iconsOf = null } = {}) {
   const state = { board: null, roster: null, teamId: '', views: {} };
   const viewOf = (id) => state.views[id] || 'a';
 
@@ -59,9 +59,17 @@ export function createCoachBoard({ esc = es } = {}) {
     <span><i class="pb-legend-swatch is-red" aria-hidden="true"></i>红方</span>
     <span><i class="pb-legend-swatch is-selected" aria-hidden="true"></i>当前教练</span>
     <span><i class="pb-legend-swatch is-negative" aria-hidden="true"></i>低于参照</span></div>`;
-  const icon = (hero, cls = '') => (hero && hero.icon
-    ? `<img class="portrait ${cls}" src="${esc(hero.icon)}" alt="${esc(hero.name || '')}">`
-    : `<span class="portrait portrait-placeholder ${cls}">${es((hero && hero.name || '?')[0])}</span>`);
+  /* 英雄头像：优先用后端给的 icon，没有就回查一次目录（injected iconsOf）。
+     只信 icon 字段会让「元流之子(坦克)」这类名字直接退化成首字「元」。 */
+  const icon = (hero, cls = '') => {
+    const name = hero && hero.name;
+    const direct = hero && hero.icon;
+    const safe = (url) => (/^\/catalog\/icons\/[A-Za-z0-9._/-]+$/.test(String(url || '')) ? String(url) : '');
+    const src = safe(direct) || (typeof iconsOf === 'function' ? safe(iconsOf(name)) : '');
+    return src
+      ? `<img class="portrait ${cls}" src="${esc(src)}" alt="${esc(name || '')}">`
+      : `<span class="portrait portrait-placeholder ${cls}">${es(name || '?')[0]}</span>`;
+  };
 
   function card(id, name, title, chart, action, method) {
     return `<article class="hc-card" id="cv-analysis-${id}">

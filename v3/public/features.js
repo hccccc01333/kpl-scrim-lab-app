@@ -39,7 +39,20 @@ export function createFeatures(h) {
   const heroUsagePage = createHeroUsagePage({esc, portrait});
   const laneMetricsPage = createLaneMetricsPage({esc, portrait});
   const comboCardsPage = createComboCardsPage({esc, portrait});
-  const coachBoard = createCoachBoard({esc});
+  /* 英雄头像目录：教练档案里的 hero 对象有些只带 name 不带 icon，
+     查一次 /api/metadata/icons 做兜底，避免「元流之子」退化成首字「元」。 */
+  let heroIconCache = {};
+  let heroIconPending = null;
+  const heroIconsOf = (name) => (heroIconCache[name] || '');
+  const primeHeroIcons = () => {
+    if (heroIconPending || Object.keys(heroIconCache).length) return heroIconPending;
+    heroIconPending = api('metadata/icons')
+      .then((res) => { heroIconCache = (res && res.icons) || {}; })
+      .catch(() => { heroIconCache = {}; });
+    return heroIconPending;
+  };
+  primeHeroIcons();
+  const coachBoard = createCoachBoard({esc, iconsOf: heroIconsOf});
   const playerCompare = createPlayerCompare({esc, portrait});
   const research = createResearch({esc,fmt,table,icon,pageIntro});
   /* 战队详情：v4 整页重做在 team-dossier.js，外壳只传工具函数与路由。 */

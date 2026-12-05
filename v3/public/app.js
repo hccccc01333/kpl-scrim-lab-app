@@ -462,12 +462,16 @@ function killShare(match) {
   return { own: a, enemy: b, pct: (a / (a + b)) * 100 };
 }
 
+/* 英雄头像：目录里有就出图，没有才退回首字占位。
+   目录里的键是完整英雄名（「元流之子(坦克)」这种带形态的），
+   所以传进来的名字必须保留括号，否则查不到、只剩一个「元」。 */
 function portrait(name, cls = '') {
-  const url = metadata.icons?.[name];
+  const key = String(name || '').trim();
+  const url = metadata.icons?.[key];
   if (/^\/catalog\/icons\/hero-\d+\.png$/.test(url || '')) {
-    return `<img class="portrait ${cls}" src="${esc(url)}" alt="${esc(name)}" loading="lazy">`;
+    return `<img class="portrait ${cls}" src="${esc(url)}" alt="${esc(key)}" loading="lazy">`;
   }
-  return `<span class="portrait portrait-placeholder ${cls}" aria-label="${esc(name || '未知英雄')}">${esc((name || '?')[0])}</span>`;
+  return `<span class="portrait portrait-placeholder ${cls}" aria-label="${esc(key || '未知英雄')}">${esc(key[0] || '?')}</span>`;
 }
 
 function openDeciderDialog() {
