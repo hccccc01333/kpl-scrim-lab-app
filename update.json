@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "version": "3.7.1",
-  "publishedAt": "2026-12-18T15:54:51+08:00",
+  "version": "3.8.0",
+  "publishedAt": "2026-12-19T22:31:18+08:00",
   "channel": "stable",
   "minVersion": "3.7.0",
   "notes": [],
   "patch": {
-    "url": "https://github.com/hccccc01333/kpl-scrim-lab-app/releases/download/v3.7.1/patch-3.7.1.zip",
-    "sha256": "5633dd8cbaf325cbe5408c03c11be120a3cb10f9b47abb55f256e4c89fdc77ef",
-    "size": 57670171,
+    "url": "https://github.com/hccccc01333/kpl-scrim-lab-app/releases/download/v3.8.0/patch-3.8.0.zip",
+    "sha256": "2e36f3a1e301ade73abe4144482761799a07c2b28a7fe3f719b644287eba3758",
+    "size": 57564327,
     "files": [
       {
         "path": "CHANGELOG.md",
-        "sha256": "6aaed8c2cb35308d28e01418c4482d54a0285f0f8fe9f822abe2bcb5d691c056",
-        "size": 326527
+        "sha256": "3c624169dc84e81de61961adfd034c055e54ac842f070ccd8f215e184b0fad44",
+        "size": 327115
       },
       {
         "path": "LICENSES/AGPL-3.0-or-later.txt",
@@ -27,57 +27,57 @@
       },
       {
         "path": "clean_bundle.part01",
-        "sha256": "d3b20f53642d7284dabfa75dcd0ee4d61e662b79e00b667f449e56a67d98c97f",
+        "sha256": "15af1dfa2cb3f0622bc318f9a85189fedb3c10c90a6edcc39c91b032756a217e",
         "size": 41943040
       },
       {
         "path": "clean_bundle.part02",
-        "sha256": "61fc14a3efd6792b83fd8259f6c453eca8dad77062f6724e440a055fa81d75d5",
-        "size": 16071911
+        "sha256": "29a66019c04c3b7d92e9eb8346cbfe074f1a213c9518fef65b2818c0d7cb82e5",
+        "size": 16015935
       },
       {
         "path": "clean_request.json",
-        "sha256": "8fd7e00ebcf51f124f12d2157111826d07b081e3b011744bbdaf99475e429ae5",
+        "sha256": "c1accd41fbbb6e4b47a0e4ac19ed52b482a7be92cefaf01f2ddfc006b7718ced",
         "size": 528
       },
       {
         "path": "datapack.pyc",
-        "sha256": "0f479589592dd4e43a76d4b4fe8a82ff5f5a5d19fd13ab2d10cfd1466499a39c",
+        "sha256": "1f264137ffef2965fcd1cd0547a18012b23ac0279e961814033a3f38634349b3",
         "size": 33987
       },
       {
         "path": "datapack.pyc.keep",
-        "sha256": "0f479589592dd4e43a76d4b4fe8a82ff5f5a5d19fd13ab2d10cfd1466499a39c",
+        "sha256": "1f264137ffef2965fcd1cd0547a18012b23ac0279e961814033a3f38634349b3",
         "size": 33987
       },
       {
         "path": "datapack_api.pyc",
-        "sha256": "ace9d53485b1be3f78501eb53d6c497d1a1107c01ba811fe04b85aff30eb1c6b",
+        "sha256": "0548175e5f39a2a919d45cdbaac7c35a2a23a1439dc9b399d3602e5efe8fd019",
         "size": 10280
       },
       {
         "path": "datapack_api.pyc.keep",
-        "sha256": "ace9d53485b1be3f78501eb53d6c497d1a1107c01ba811fe04b85aff30eb1c6b",
+        "sha256": "0548175e5f39a2a919d45cdbaac7c35a2a23a1439dc9b399d3602e5efe8fd019",
         "size": 10280
       },
       {
         "path": "datapack_feed.pyc",
-        "sha256": "649aacfc038a54c56b1844b52401279c9d75708a95ca2b628aeccbfa1c73af59",
+        "sha256": "1ab85801b41bf1e6881ec24515d17b3e4b11bc24f06d64316045e7f05fdc2f65",
         "size": 8877
       },
       {
         "path": "datapack_feed.pyc.keep",
-        "sha256": "649aacfc038a54c56b1844b52401279c9d75708a95ca2b628aeccbfa1c73af59",
+        "sha256": "1ab85801b41bf1e6881ec24515d17b3e4b11bc24f06d64316045e7f05fdc2f65",
         "size": 8877
       },
       {
         "path": "entitlement.pyc",
-        "sha256": "f9fbd67006a00f2a4e663a25436eb53708ef52ce9ac07485ff8e52da7accb2b5",
+        "sha256": "84e60697feb45b1f73a7ee2896cb681a1f8260bdef52453326f0df062541913e",
         "size": 2524
       },
       {
         "path": "entitlement.pyc.keep",
-        "sha256": "f9fbd67006a00f2a4e663a25436eb53708ef52ce9ac07485ff8e52da7accb2b5",
+        "sha256": "84e60697feb45b1f73a7ee2896cb681a1f8260bdef52453326f0df062541913e",
         "size": 2524
       },
       {
@@ -87,53 +87,53 @@
       },
       {
         "path": "launcher.pyc",
-        "sha256": "f20c08c49671b84165dffc420523047826acbde0efa316ea63b0b74c954d3b43",
-        "size": 19713
+        "sha256": "31b82d3903e3d2dbf686961d30d635f22e7c0ed851b3af347385d06c0039fd67",
+        "size": 22787
       },
       {
         "path": "launcher.pyc.keep",
-        "sha256": "f20c08c49671b84165dffc420523047826acbde0efa316ea63b0b74c954d3b43",
-        "size": 19713
+        "sha256": "31b82d3903e3d2dbf686961d30d635f22e7c0ed851b3af347385d06c0039fd67",
+        "size": 22787
       },
       {
         "path": "license.pyc",
-        "sha256": "aedf180a0c47a74870dd2a39c51b03cf39425b646244be7e72e6ea07c9f1829a",
-        "size": 27502
+        "sha256": "e1268f4fb3792231c597af6d5baa7749ebf9e1da6a3bae4701e6b90ea75e48e0",
+        "size": 36486
       },
       {
         "path": "license.pyc.keep",
-        "sha256": "aedf180a0c47a74870dd2a39c51b03cf39425b646244be7e72e6ea07c9f1829a",
-        "size": 27502
+        "sha256": "e1268f4fb3792231c597af6d5baa7749ebf9e1da6a3bae4701e6b90ea75e48e0",
+        "size": 36486
       },
       {
         "path": "license_api.pyc",
-        "sha256": "e8e2e89e6d0e12d8d62c2a4e8f7adce3714f8947c427dee6bbbab5ffef586c87",
-        "size": 7691
+        "sha256": "c3e18883a11bce2f22cb33d6ffb42a61da3328318bca53ef52626848d6c2bc2e",
+        "size": 8226
       },
       {
         "path": "license_api.pyc.keep",
-        "sha256": "e8e2e89e6d0e12d8d62c2a4e8f7adce3714f8947c427dee6bbbab5ffef586c87",
-        "size": 7691
+        "sha256": "c3e18883a11bce2f22cb33d6ffb42a61da3328318bca53ef52626848d6c2bc2e",
+        "size": 8226
       },
       {
         "path": "license_ledger.pyc",
-        "sha256": "9a06ceaf2a0a4ffc1d0789adc45d607b102b070de2a207c178599650b41aa2bb",
+        "sha256": "46788aa403723a7ef3de1609677fa6ab9654a942f139b1be6aaccc92978edcac",
         "size": 6875
       },
       {
         "path": "license_ledger.pyc.keep",
-        "sha256": "9a06ceaf2a0a4ffc1d0789adc45d607b102b070de2a207c178599650b41aa2bb",
+        "sha256": "46788aa403723a7ef3de1609677fa6ab9654a942f139b1be6aaccc92978edcac",
         "size": 6875
       },
       {
         "path": "scripts/make_release.pyc",
-        "sha256": "64a1b7ac840f898e28118ce1d3b82d55bfe6ba8fd17db7922c06374ad13736c2",
-        "size": 80969
+        "sha256": "6874d3f23c7991dfca7f3f5acba91992981aaf602e466f65117408eac4fc2f85",
+        "size": 81160
       },
       {
         "path": "scripts/make_release.pyc.keep",
-        "sha256": "64a1b7ac840f898e28118ce1d3b82d55bfe6ba8fd17db7922c06374ad13736c2",
-        "size": 80969
+        "sha256": "6874d3f23c7991dfca7f3f5acba91992981aaf602e466f65117408eac4fc2f85",
+        "size": 81160
       },
       {
         "path": "server.py",
@@ -142,22 +142,22 @@
       },
       {
         "path": "server.pyc",
-        "sha256": "eef732e8a23efe570ae6c5606bb780974fb31db1168719d7db09d938867f2bab",
+        "sha256": "afa68528bed6e77a72af138555a3b8977f9a7c2c962f7f8a71afc775b84ae1ef",
         "size": 330901
       },
       {
         "path": "server.pyc.keep",
-        "sha256": "eef732e8a23efe570ae6c5606bb780974fb31db1168719d7db09d938867f2bab",
+        "sha256": "afa68528bed6e77a72af138555a3b8977f9a7c2c962f7f8a71afc775b84ae1ef",
         "size": 330901
       },
       {
         "path": "update_client.pyc",
-        "sha256": "bfb925da1400b58edb6f8e9b26ca36c1db0e8d67b121d4d8b81f606d02ed41bc",
+        "sha256": "86f60ea9086f9b546e2c27bde50c165f159db8bba30f44e5b108966ade108f2b",
         "size": 30937
       },
       {
         "path": "update_client.pyc.keep",
-        "sha256": "bfb925da1400b58edb6f8e9b26ca36c1db0e8d67b121d4d8b81f606d02ed41bc",
+        "sha256": "86f60ea9086f9b546e2c27bde50c165f159db8bba30f44e5b108966ade108f2b",
         "size": 30937
       },
       {
@@ -167,12 +167,12 @@
       },
       {
         "path": "updater.pyc",
-        "sha256": "bf304c54a04140d9c9dd494400421373ba36405c32f73aa89e05fc682cd7f418",
+        "sha256": "6e7901a2dbb59935e986290420e3e32c4b6b5da1457084e58fdb7d66fffdad63",
         "size": 82911
       },
       {
         "path": "updater.pyc.keep",
-        "sha256": "bf304c54a04140d9c9dd494400421373ba36405c32f73aa89e05fc682cd7f418",
+        "sha256": "6e7901a2dbb59935e986290420e3e32c4b6b5da1457084e58fdb7d66fffdad63",
         "size": 82911
       },
       {
@@ -207,28 +207,23 @@
       },
       {
         "path": "v3/public/license-banner.js",
-        "sha256": "aea27344c6c8d3eda12ed17c22b01d62866c219edf6c1ac5be4c19f955f8a60a",
-        "size": 38988
-      },
-      {
-        "path": "v3/public/support/wechat-personal.jpg",
-        "sha256": "b745a7c1ce194ffe905487f2712fcfa0b1c5eecf994b92406b44378dfddb34f6",
-        "size": 65818
+        "sha256": "6170adf95da8aaf37e2205dfc03ace70aaa4e919f160f5a4ef9c48abdf7f21dd",
+        "size": 42646
       },
       {
         "path": "v3/serve.pyc",
-        "sha256": "0c9b662e6c99ef7da09a5a0536a43780c8e07f27cae4ddfc46ef7d6d2458b241",
+        "sha256": "964f288d1f7e0547e2929ac66a3d928595c3de8c72b19b87bde61056077bbe13",
         "size": 505682
       },
       {
         "path": "v3/serve.pyc.keep",
-        "sha256": "0c9b662e6c99ef7da09a5a0536a43780c8e07f27cae4ddfc46ef7d6d2458b241",
+        "sha256": "964f288d1f7e0547e2929ac66a3d928595c3de8c72b19b87bde61056077bbe13",
         "size": 505682
       },
       {
         "path": "version.py",
-        "sha256": "9768e30c4ca171dd8cb9747a14a5359e047e237777178bcef7287c4044e9f610",
-        "size": 347
+        "sha256": "847b6d009241595d5dbbf00e14d0cc44300745fb7bf7fe26ff3c8fb5d9a8e06c",
+        "size": 338
       }
     ],
     "remove": [
@@ -244,12 +239,12 @@
       "v3/serve.py"
     ]
   },
-  "signature": "m2q0CNDUdcCNIgO1anvtCQQfnFoNvAZrmmuuxKwSSaHewXLBTNFh3GnivYSvrZwo53y6414URywQbFABa9f+GL1hPSpeS3/vwZkT4qWPkkFMt8EJYzH6lvtzKdiQvfQXhi94+k8QVH2iISwSucfCwvIW0PSDvskSJHZ2OjvWnGczSNVwmaAMqboZyAhO0+JdLM0yN1jw4dUSzwjRAZzSmX3ZJC9JwxeI0FNisQfoMDGI6fvleP1FgD53rCg1BBKK1iEXLSK8wkXhT5esb+hvmqs19zKGP++1mJYSsb664ozeEx+FBX7G8ZaJPSiE//CSqurkxVFNXkqgScEwmmcLqw==",
-  "releaseName": "3.7.1：商业化稳定性修复",
-  "releaseDate": "2026-12-17",
+  "signature": "j5fn5dljPlrhQ+gCk+r64xPqPtAFspV18RVuzPEieG2axTIhYe6scPS/38JadT0KHAWhKvgIMcNv3Jbsj70PHUugdJJaCR0tbNAEyM4i4g736v2NApZoPZEUXB3pKLAZAKQxRidOqbVEA+lCIIfzslP1V4ghHBDjrkSeIn8u78QlH1tUKUIjxbrLGaFugTH4a+y0MjR6C3VC+6Mc7BIeaamy9eO69udS9Wi1MNbatw1K2kbpQXqWfGN7GW1RupqQBJAWoKyV+blwPEXYPc1JfilcsdUsiW4ukoTC18gXf1vpSmFucHz2E8qIsmbQexWi8i32juY8NOXaz/Pt1vO+LA==",
+  "releaseName": "3.8.0：桌面客户端",
+  "releaseDate": "2026-12-19",
   "full": {
-    "url": "https://github.com/hccccc01333/kpl-scrim-lab-app/releases/download/v3.7.1/KPL-Scrim-Lab-3.7.1-full.zip",
-    "sha256": "a1be51fc77e2b6cffa8c76854d25e09dcd4166eda6b4fab2e4b9c6be1c552804",
-    "size": 109619984
+    "url": "https://github.com/hccccc01333/kpl-scrim-lab-app/releases/download/v3.8.0/KPL-Scrim-Lab-3.8.0-full.zip",
+    "sha256": "10e873ac1e0548f76ef54d91922bb18bd147f3ca06fd04e6b41820741b7dc89b",
+    "size": 109563178
   }
 }
